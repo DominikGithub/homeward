@@ -78,7 +78,25 @@ Raw: **ice, iron, silicon, carbon, uranium, helium-3 (scoop only), crystal**.
 | Lattice | 3 crystal + 1 circuit | 1 lattice | Crystal forge |
 | Robot probe | 5 plates + 3 circuits + 1 rod | 1 probe | Robot workshop |
 
-Crafting draws from your hold and, when you're landed at a base, from its storage.
+Crafting draws from your hold and, when you're landed at a base, from its storage (the base
+first, so the hold stays free). A machine unlocks its recipes on its whole world: the craft menu
+(C) works anywhere there. The craft menu groups recipes into **Field kit** (anywhere),
+**Machines on this world** and **Locked**, and every recipe you can't craft says why
+("Need 2 more Ice", "Fuel tank is full", "Locked: build a Smelter on Tovan").
+
+## Where things are stored
+
+| Store | Holds | Rules |
+|---|---|---|
+| Fuel tank (ship) | fuel | Crafted fuel goes straight in. Never in the hold, never at a base. |
+| Pantry (ship) | rations | Crafted rations go straight in. |
+| Hold (ship) | materials and parts | Limited, and every unit adds mass. |
+| Base storage (per world) | materials and parts | No limit. Extractors fill it (up to 240 each). |
+| Robot depot (per world) | fuel, rations | Robots make them. Take only. |
+
+The **Storage** tab (I) shows every store, including bases and depots on other worlds. At a base,
+each item has **◂ 1 / 10 / all** (load into the hold) and **1 / 10 / all ▸** (store at the base)
+buttons, plus "load all that fits" and "store the whole hold".
 
 ## Bases
 
@@ -105,10 +123,11 @@ Base mass 6 t. Fuel 0.05 t per unit, cargo 0.03 t per unit. Thrust ÷ mass = acc
 | Radiation shield | Water jacket 30% → Laminate 55% → Magnetic 80% |
 | Deflector | vaporises rocks: 120 charge (+6/day) → 300 (+15/day); 15 charge per rock size |
 | Sensors | see rocks 600 → 1,800 → 5,000 away |
-| Gas scoop | skim a gas giant (inside 1.35× its radius) for 2.5 helium-3 a day |
+| Gas scoop | skim a gas giant's helium layer (the haze from 1.35 to 1.8× its radius, no drag) for 1.5–3.5 helium-3 a day (×0.8–1.4, more lower down); the clouds below give ×1.4–2.2 but drag |
 
 The ship model grows with each module: tanks on the flanks, cargo pods, a habitat wheel,
-a garden dome, a radiation jacket, a deflector halo, a bigger nozzle.
+a garden dome, a radiation jacket, a deflector halo, a bigger nozzle, and armour plates
+along the flanks that get wider and darker with each hull level.
 
 ## Flying
 
@@ -116,12 +135,46 @@ a garden dome, a radiation jacket, a deflector halo, a bigger nozzle.
   Planets and moons move on circular orbits, so a flyby changes your speed.
 - **Borrow (Shift)**: inside a world's dashed ring, its pull is tripled for free. It is
   the Borrowed Gravity move: tighter slingshots, cheap captures.
-- **Landing (L)**: inside the ring and slower than 45 relative. It costs the fuel to kill
-  your relative speed plus a descent. Touching ground slower than 12 is a free touchdown;
-  faster is a crash that costs hull.
-- **Launch**: you go to a circular orbit at 2 R. That costs the orbital speed × 1.35 in Δv.
+- **Landing (L / Space)**: inside the ring. Slower than 45 relative, it lands at once and
+  costs the fuel to kill your relative speed plus a descent. Faster, the autopilot turns
+  retrograde and brakes with the main engine first (R does only the braking). A pass too
+  fast to stop inside the ring (turning round plus braking needs more room than is left
+  ahead) carries on braking outside it, then flies back in at 25 and lands. L checks the
+  fuel for the whole manoeuvre first and says what it needs. Touching ground slower than
+  12 is a free touchdown; faster is a crash that costs hull.
+- **Launch**: you go to a retrograde circular orbit at half the world's Hill radius
+  (between 1.3 R and 2 R). That costs the orbital speed at 2 R × 1.35 in Δv. A prograde
+  2 R orbit was too close to the edge of the world's pull: around Mirr the sun dragged it
+  back onto the surface within a week.
+- **Ship OS** (`src/nav.js`): the flight computer plots a course to the waypoint by
+  test-flying a fan of burns (20 directions × 8 sizes, then refined) on a copy of the real
+  n-body physics, and keeps the cheapest that reaches the target's ring with enough Δv left
+  to brake and land. The search runs 3 ms per frame and plans from where the ship will be
+  when it's done, so every burn has a start time. If going now is expensive it also tries
+  later departures and may say "wait for the launch window". A test pilot that just follows
+  the advice reaches Tovan, Ossa and Kesh from Mirr on nearly every launch date.
+- **Fuel safety (lifeline)**: the same search, a little slower, plots courses to the
+  nearest three worlds in the system where fuel can be had (ice left in the ground, a base
+  with ice or an ice extractor, a robot depot), and from the target onward when the target
+  has none (from its parking orbit at the arrival time, with the Δv left after the trip
+  and the launch). The Ship OS then warns: **one-way trip** (you couldn't get from the
+  target to fuel), **last chance** (fuel ≤ 1.1 × the cheapest trip to fuel, +1: it stops
+  recommending burns elsewhere), **no fuel within reach**, or **getting low** (under 1.6×).
+  N sets the cheapest of those worlds as the waypoint.
+- **Scoop autopilot (L near a gas giant)**: from up to twice the ring out (a steep, fast
+  dive can't be pulled out of from inside the ring), it first shapes the orbit's low point
+  to 1.45–1.65 R with small sideways burns, coasts down, and brakes into a circle at 1.55 R,
+  the middle of the helium layer. Once the whole orbit lies between 1.42 and 1.72 R it stops
+  burning: with no drag there the orbit is stable. It hands back the controls (still in
+  that orbit) when the hold is full, or when the fuel is down to the lifeline's cheapest
+  trip to fuel +10% plus a margin; at the reserve it only burns to keep out of the clouds.
+  It decides every physics substep (≤ 0.02 days), so a slow frame rate or 4× warp can't
+  make it miss a burn. Flying by hand, the HUD shows the orbit's low point and the Ship OS
+  arrow gives the same burns (F flies them).
 - **Stars** burn the hull inside 2 R and kill you at the surface. **Gas giants** have no
-  surface: inside 1.35 R the clouds slow you down, burn the hull without a scoop, and crush you below 1 R.
+  surface. From 1.8 R down to 1.35 R lies the helium layer, a drag-free haze drawn as a
+  half-opaque band. Inside 1.35 R the clouds slow you down (drag 0.06 at the tops, rising
+  to 0.56 a day at 1 R), burn the hull without a scoop, and crush you below 1 R.
 - **Rocks**: damage = 0.0018 × mass × speed². At 30/day a bump is nothing; at 400/day a
   small rock can kill a scout. Collisions are swept, so fast ships can't tunnel through.
   Match speed with a rock and hold E to mine it.
@@ -165,6 +218,11 @@ The ark also needs its stops for fuel: with about 210 Δv it can speed up and br
 once per tank.
 
 ## Guidance
+
+The prompt at the bottom says exactly what E does where you stand ("E refuel +120 & restock +30
+rations from the robot depot", "E Smelter: craft Alloy plates · works from anywhere on Tovan
+with C"). E at a machine opens the craft menu with its recipes highlighted. Green numbers next
+to C, U and B (and on the panel tabs) count what you can craft, install or build right now.
 
 The objective line in the top left walks you through the first hour and then points at the
 long goals: mine ice → craft fuel → found a base → build an extractor → launch → land on

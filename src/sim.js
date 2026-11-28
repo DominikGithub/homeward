@@ -8,7 +8,9 @@ import { rockRadius } from './rocks.js';
 import { clamp } from './util.js';
 
 const GA = {}, GB = {};
-export const CLOUDS = 1.35;   // a gas giant's cloud layer reaches out to 1.35 R
+export const CLOUDS = 1.35;   // a gas giant's cloud tops: below 1.35 R the clouds drag (and burn without a scoop)
+export const HAZE = 1.8;      // its helium layer: the thin haze from the cloud tops out to 1.8 R. A scoop fills
+                              // up there with no drag at all, so an orbit inside it is stable
 const P = [0, 0], V = [0, 0];
 
 export function substep(g) {
@@ -49,12 +51,12 @@ export function stepFlight(g, h, ctl) {
     } else if (b.kind === 'giant') {
       if (r < b.R * CLOUDS) {
         // the clouds thicken with depth: the tops barely slow you, the deep layers drag
-        // hard (and a scoop pulls more gas from them)
+        // hard (and a scoop pulls more gas from them than from the haze above)
         const depth = clamp((b.R * CLOUDS - r) / (b.R * (CLOUDS - 1)), 0, 1), drag = 0.06 + 0.5 * depth * depth;
         bodyVel(b, g.t, V);
         const rvx = s.vx - V[0], rvz = s.vz - V[1];
         s.vx -= rvx * drag * h; s.vz -= rvz * drag * h;
-        if (st.scoop) g.scoop(b, st.scoop * (0.6 + 0.8 * depth) * h);
+        if (st.scoop) g.scoop(b, st.scoop * (1.4 + 0.8 * depth) * h);
         else g.damage(6 * h, 'giant');
         if (r < b.R) {
           g.damage(40 * h, 'giant');
@@ -63,6 +65,9 @@ export function stepFlight(g, h, ctl) {
           const vr = rvx * nx + rvz * nz;
           if (vr < 0) { s.vx -= vr * nx; s.vz -= vr * nz; }
         }
+      } else if (r < b.R * HAZE && st.scoop) {
+        // the helium layer: no drag, the scoop fills steadily (a little faster lower down)
+        g.scoop(b, st.scoop * (0.8 + 0.6 * (b.R * HAZE - r) / (b.R * (HAZE - CLOUDS))) * h);
       }
     } else if (r < b.R + 0.5) {
       bodyVel(b, g.t, V);

@@ -3,7 +3,8 @@
 // Galaxies are glowing disks far below the flight plane; you fly over them.
 import * as THREE from 'three';
 import { SYSTEMS, GALAXIES, bodyPos, spiralPoints } from './universe.js';
-import { planetTexture, glowTexture, rimTexture, galaxyTexture, lookOf } from './textures.js';
+import { planetTexture, glowTexture, rimTexture, hazeTexture, galaxyTexture, lookOf, PALETTES } from './textures.js';
+import { CLOUDS, HAZE } from './sim.js';
 import { buildShip, flameColor } from './models.js';
 import { RES } from './config.js';
 import { rockRadius } from './rocks.js';
@@ -241,7 +242,13 @@ export class FlightView {
         o.mesh = new THREE.Mesh(new THREE.SphereGeometry(b.R, 64, 40), new THREE.MeshStandardMaterial({ map: planetTexture(b), roughness: 0.92, metalness: 0 }));
         o.mesh.rotation.z = 0.25;
         grp.add(o.mesh);
-        if (L.atmo) {
+        if (b.kind === 'giant') {
+          // the helium layer: a half-opaque haze from the cloud tops out to HAZE·R
+          const col = (PALETTES[L.pal] || PALETTES.amber)[2];
+          o.haze = new THREE.Sprite(new THREE.SpriteMaterial(additive({ map: hazeTexture(CLOUDS, HAZE), color: col, opacity: 0.55 })));
+          o.haze.scale.setScalar(b.R * 4);
+          grp.add(o.haze);
+        } else if (L.atmo) {
           const rim = new THREE.Sprite(new THREE.SpriteMaterial(additive({ map: rimTexture(), color: L.atmo, opacity: 0.55 })));
           rim.scale.setScalar(b.R * 2.68);
           grp.add(rim);
@@ -341,6 +348,11 @@ export class FlightView {
           bodyPos(o.b.parent, t, Q);
           o.orbit.position.set(Q[0] - ox, -0.5, Q[1] - oz);
           o.orbit.material.opacity = clamp(this.zoom / 900, 0.12, 0.4);
+        }
+        if (o.haze) {
+          // brighter (and breathing) while you're inside the layer with a scoop
+          const d = Math.hypot(P[0] - ox, P[1] - oz) / o.b.R;
+          o.haze.material.opacity = g.st.scoop && d >= CLOUDS && d < HAZE ? 0.72 + 0.12 * Math.sin(g.real * 4) : 0.55;
         }
         if (o.ring) {
           const active = info.borrowBody === o.b;

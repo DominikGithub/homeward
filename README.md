@@ -59,7 +59,7 @@ Keyboard and mouse. Press **H** in game for help.
 | **A** / **D** | turn |
 | **Shift** | inside a world's dashed ring: **borrow its gravity** (3× pull, free), as in Borrowed Gravity |
 | **L** / **Space** | inside a world's dashed ring: land. Slower than 45 lands at once; faster, the autopilot turns around, brakes, then lands (if it shoots out of the ring while braking, it flies back in) |
-| **L** / **Space** near a gas giant | with a gas scoop: the scoop autopilot steers down to the cloud tops, skims them for helium-3 until the hold is full or the fuel is down to the reserve, then climbs back out to a parking orbit (L again climbs out early) |
+| **L** / **Space** near a gas giant | with a gas scoop: the scoop autopilot takes the ship into the helium layer (the half-opaque haze just above the clouds) and circles there until the hold is full or the fuel is down to the reserve. The orbit there is stable, so you can also fly it by hand: keep the low point the HUD shows inside the layer |
 | **R** | autopilot: brake against the world whose ring you're in (press again or steer to take over) |
 | **N** | set course for the cheapest world you can still refuel at |
 | **F** (hold) | the ship flies the burn the Ship OS suggests |

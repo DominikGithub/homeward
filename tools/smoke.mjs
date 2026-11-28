@@ -232,14 +232,16 @@ await ev(() => { game.ship.modules.scoop = 1; game.refreshStats(); game.ship.fue
 await until(() => game.state === 'flight');
 await ev(() => {
   const b = HW.BODY.brann, P = HW.bodyPos(b, game.t, [0, 0]), V = HW.bodyVel(b, game.t, [0, 0]);
-  const s = game.ship, v = Math.sqrt(b.GM / (b.R * 1.2));
-  s.x = P[0] + b.R * 1.2; s.z = P[1]; s.vx = V[0]; s.vz = V[1] + v; s.heading = Math.PI / 2; game.flight.zoomT = 160;
+  const s = game.ship, v = Math.sqrt(b.GM / (b.R * 1.55));   // a circle inside the helium layer
+  s.x = P[0] + b.R * 1.55; s.z = P[1]; s.vx = V[0]; s.vz = V[1] + v; s.heading = Math.PI / 2; game.flight.zoomT = 160;
 });
 await until(() => (game.ship.cargo.helium3 || 0) > 0.5 || game.state !== 'flight');
-check(await ev(() => (game.ship.cargo.helium3 || 0) > 0.5), 'scooped helium-3 from a gas giant');
+check(await ev(() => (game.ship.cargo.helium3 || 0) > 0.5), 'scooped helium-3 in a gas giant\'s helium layer');
 // L hands the skimming to the scoop autopilot; the lifeline finds where you could refuel
 await tap('KeyL');
 check(await ev(() => game.autopilot?.mode === 'scoop'), 'L starts the scoop autopilot');
+await until(() => game.state !== 'flight' || (game.autopilot?.where === 'in' && game.autopilot.safe), null, 60000);
+check(await ev(() => game.state === 'flight' && game.autopilot?.where === 'in' && game.autopilot.safe), 'the scoop autopilot circles in the helium layer');
 await until(() => game.lifeline.ready || game.state !== 'flight', null, 120000);
 check(await ev(() => game.state === 'flight' && game.lifeline.opts.length > 0), 'the Ship OS knows where to refuel');
 await shot('21-scoop');

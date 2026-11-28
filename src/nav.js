@@ -10,6 +10,7 @@
 import { PHYS } from './config.js';
 import { gravity, bodyPos, bodyVel } from './universe.js';
 import { deltaV, fuelForDv, mass, cargoUsed } from './ship.js';
+import { CLOUDS, HAZE } from './sim.js';
 import { clamp, wrapAngle, fmtNum } from './util.js';
 
 const kc = (k) => `<span class="kc">${k}</span>`;
@@ -23,8 +24,11 @@ const BAD = 400;             // cost penalty: the trip would leave too little fu
 const AIM = 0.75;            // aim for 3/4 of the ring radius, so the real path is safely inside
 const FAR = 2500;            // beyond this, steer by direction only until you're in the target's system
 const SAFE = 1.1;            // fuel safety margin: 10% on top of what a trip to fuel needs
-export const SKIM = 1.2, PARK = 1.8;   // scoop autopilot: skim at 1.2 R (clouds end at 1.35 R), park at 1.8 R
-const GS = {}, P = [0, 0], V = [0, 0], W = [0, 0];
+// scoop autopilot: circle at 1.55 R, mid-way through the helium layer (CLOUDS..HAZE R);
+// an orbit that stays between LAYER_LO and LAYER_HI is safe and scoops, so it's left alone
+export const SKIM = 1.55;
+const LAYER_LO = 1.42, LAYER_HI = 1.72;
+const GS = {}, SK = {}, P = [0, 0], V = [0, 0], W = [0, 0];
 const now = () => performance.now();
 
 export const NAV_STEPS = [['burn', 'Burn'], ['coast', 'Coast'], ['brake', 'Brake'], ['land', 'Land']];
@@ -48,52 +52,55 @@ export function parkOrbit(b, t, out = {}) {
   return out;
 }
 
-// Scoop autopilot steering for gas giant b. ap holds its state: phase 'skim' or 'climb',
-// firing (hysteresis), rp0 (where the climb began).
-//  · skim, still high up: first aim the orbit's low point at the cloud tops with small
-//    sideways burns (cheap: no need to kill the fall), coast down nose-first, then
-//  · skim, low: hold a circular orbit at SKIM·R against the drag, sinking or rising no
-//    faster than the engine can still stop
-//  · climb: ride a transfer ellipse up to PARK·R and circularise there
-// Returns the direction to burn (ex, ez), how far off it is (err; burn above ~2), where
-// to face between burns (px, pz), and r, dr (distance from the goal radius).
-export function scoopSteer(b, t, s, acc, ap, out = {}) {
+// The ship's orbit around body b as it is now: distance r, radial speed vr, and the orbit's
+// low and high points rp, ra (ra = Infinity when it isn't bound)
+export function orbitLow(b, t, s, out = {}) {
   bodyPos(b, t, P); bodyVel(b, t, V);
-  const dx = s.x - P[0], dz = s.z - P[1], r = Math.hypot(dx, dz) || 1, R = b.R, GM = b.GM;
+  const dx = s.x - P[0], dz = s.z - P[1], r = Math.hypot(dx, dz) || 1, GM = b.GM;
+  const rvx = s.vx - V[0], rvz = s.vz - V[1], v2 = rvx * rvx + rvz * rvz;
+  const h = Math.abs(dx * rvz - dz * rvx), E = v2 / 2 - GM / r;
+  const e = Math.sqrt(Math.max(0, 1 + 2 * E * h * h / (GM * GM)));
+  out.r = r; out.vr = (rvx * dx + rvz * dz) / r;
+  out.rp = h * h / GM / (1 + e);
+  out.ra = E < 0 ? -GM / (2 * E) * (1 + e) : Infinity;
+  return out;
+}
+
+// Steering to skim gas giant b's helium layer (the drag-free haze between its cloud tops
+// at CLOUDS·R and HAZE·R). ap keeps the burn hysteresis (firing). It flies the scoop
+// autopilot, and the Ship OS arrow when you skim by hand.
+//  · falling in from high up: aim the orbit's low point into the layer with small sideways
+//    burns (cheap: no need to kill the fall), coast down nose-first
+//  · at the low point, or climbing away after a fast pass: brake into a circle at SKIM·R
+//  · below the layer (dived into the clouds): rise, no faster than the engine can stop
+//  · once the whole orbit lies inside the layer: nothing to do. With no drag up there the
+//    orbit is stable, so it costs no fuel to stay
+// Returns the burn (ex, ez), how far off it is (err; burn above ~2), where to face between
+// burns (px, pz), r, dr (from SKIM·R), the orbit's low and high points rp, ra, and safe.
+export function scoopSteer(b, t, s, acc, ap, out = {}) {
+  orbitLow(b, t, s, out);
+  const r = out.r, vr = out.vr, rp = out.rp, ra = out.ra, R = b.R, GM = b.GM;
+  const dx = s.x - P[0], dz = s.z - P[1];
   const rvx = s.vx - V[0], rvz = s.vz - V[1], v = Math.hypot(rvx, rvz) || 1e-6;
-  const nx = dx / r, nz = dz / r, cr = dx * rvz - dz * rvx, spin = Math.sign(cr) || 1;
+  const nx = dx / r, nz = dz / r, spin = Math.sign(dx * rvz - dz * rvx) || 1;
   const tx = -nz * spin, tz = nx * spin;                // along the orbit, the way it goes round
-  const vr = rvx * nx + rvz * nz, E = v * v / 2 - GM / r;
-  out.r = r; out.px = tx; out.pz = tz;
-  let rT = R * SKIM, gvt, gvr;
-  if (ap.phase === 'climb') {
-    rT = R * PARK;
-    if (ap.rp0 == null) ap.rp0 = r;
-    if (r < rT * 0.97) {
-      const rp = Math.min(ap.rp0, r), h = Math.sqrt(2 * GM * rp * rT / (rp + rT));
-      gvt = h / r; gvr = Math.sqrt(Math.max(0, 2 * (GM / r - GM / (rp + rT)) - gvt * gvt));
-    }
-  } else {
-    // the orbit as it is: its low point rp and (if bound) high point ra
-    const h = Math.abs(cr), e = Math.sqrt(Math.max(0, 1 + 2 * E * h * h / (GM * GM))), rp = h * h / GM / (1 + e);
-    const ra = E < 0 ? -GM / (2 * E) * (1 + e) : Infinity;
-    // falling in, or captured on a low orbit: just shape the low point and coast. Climbing
-    // out on a wide orbit after a fast pass: keep braking (the hold law below) instead.
-    if ((vr < 0 && r > R * 1.3) || (r > R * 1.6 && ra < R * 2.6)) {
-      const lo = R * (ap.firing ? 1.17 : 1.12), hi = R * (ap.firing ? 1.23 : 1.28);
-      const k = rp < lo ? 1 : rp > hi ? -1 : 0;         // more angular momentum lifts the low point
-      out.ex = tx * k; out.ez = tz * k; out.err = k ? 3 : 0; out.dr = r - rT;
-      out.px = -rvx / v; out.pz = -rvz / v;             // nose back, ready for the capture burn
-      return out;
-    }
+  const rT = R * SKIM, dr = r - rT;
+  out.dr = dr; out.px = tx; out.pz = tz;
+  out.safe = rp >= R * LAYER_LO && ra <= R * LAYER_HI;
+  if (out.safe) { out.ex = out.ez = out.err = 0; return out; }
+  // falling in from above the layer, or captured on a wider orbit: shape the low point, coast
+  if ((vr < 0 && r > R * LAYER_LO) || (r > R * 1.9 && ra < R * 2.6)) {
+    const lo = R * (ap.firing ? 1.5 : 1.45), hi = R * (ap.firing ? 1.6 : 1.65);
+    const k = rp < lo ? 1 : rp > hi ? -1 : 0;           // more angular momentum lifts the low point
+    out.ex = tx * k; out.ez = tz * k; out.err = k ? 3 : 0;
+    out.px = -rvx / v; out.pz = -rvz / v;               // nose back, ready for the capture burn
+    return out;
   }
-  const dr = r - rT;
-  if (gvt == null) {
-    gvt = Math.sqrt(GM / r);
-    gvr = dr > 0 ? -Math.min(Math.sqrt(0.5 * acc * dr), 10) : Math.min(-dr * 1.5, 10);
-  }
+  // hold: circular speed, sinking or rising toward SKIM·R no faster than the engine can stop
+  const gvt = Math.sqrt(GM / r);
+  const gvr = dr > 0 ? -Math.min(Math.sqrt(0.5 * acc * dr), 10) : Math.min(-dr * 1.5, 10);
   out.ex = tx * gvt + nx * gvr - rvx; out.ez = tz * gvt + nz * gvr - rvz;
-  out.err = Math.hypot(out.ex, out.ez); out.dr = dr;
+  out.err = Math.hypot(out.ex, out.ez);
   return out;
 }
 
@@ -152,6 +159,7 @@ export class Nav {
   // draw: record the course for the flight view (only the Ship OS's own one)
   constructor(budget = BUDGET, recheck = 1.5, draw = true) {
     this.budget = budget; this.recheck = recheck; this.draw = draw;
+    this.skimAp = { firing: false };   // burn hysteresis for the hand-flown skim arrow
     this.plan = null;          // the last finished course
     this.job = null;           // a search in progress
     this.pts = new Float64Array(2000);
@@ -318,12 +326,14 @@ export class Nav {
     const v = { step: null, title: T ? `${T.name} · ${fmtNum(dist)} away` : 'No target', text: '', detail: '', arrow: null, left: 0, fire: false, path: false, due: false, skim: false };
     if (ap && ap.mode === 'scoop') {
       const b = ap.body, o = g.lifeline.opts[0], he = Math.floor(s.cargo.helium3 || 0);
+      const hold = `<b>${he}</b> helium-3 aboard · hold ${Math.floor(cargoUsed(s))} / ${g.st.cargoCap}`;
       v.step = 'land'; v.skim = true;
       v.title = `${b.name} · scoop autopilot`;
-      v.text = ap.phase === 'skim'
-        ? `<b>Skimming</b> ${b.name}'s cloud tops: <b>${he}</b> helium-3 aboard · hold ${Math.floor(cargoUsed(s))} / ${g.st.cargoCap}.`
-        : `<b>Climbing out</b> of ${b.name}'s clouds to a parking orbit · <b>${he}</b> helium-3 aboard.`;
-      v.detail = `Fuel ${Math.floor(s.fuel)}: it stops at ~${Math.ceil(ap.reserve)}, what getting back to fuel${o ? ` at ${o.body.name}` : ''} needs plus 10%. ${ap.phase === 'skim' ? `${kc('L')} climbs out now, any` : 'Any'} flight key takes over.`;
+      v.text = ap.where === 'in' ? `<b>${ap.safe ? 'Circling' : 'Settling'}</b> in ${b.name}'s helium layer, scooping: ${hold}.`
+        : ap.where === 'up' ? `<b>Climbing</b> out of the clouds into the helium layer: ${hold}.`
+        : `<b>Heading down</b> to ${b.name}'s helium layer, the hazy band just above the clouds: ${hold}.`;
+      if (ap.low) v.text += ` <span class="bad">Fuel is at the reserve: it only burns to keep you out of the clouds.</span>`;
+      v.detail = `Fuel ${Math.floor(s.fuel)}: it keeps ~${Math.ceil(ap.reserve)}, what getting back to fuel${o ? ` at ${o.body.name}` : ''} needs plus 10%. It stops in the layer once the hold is full: the orbit there is stable and costs no fuel. ${kc('L')} or any flight key takes over.`;
       return v;
     }
     if (ap) {
@@ -335,21 +345,15 @@ export class Nav {
     }
     // in a landable ring (the target's, or any if you have no target)
     if (lc && (!T || lc.body === T)) return this.describeRing(g, lc, v);
+    // at a gas giant: your target, or the one whose ring you're in if you have none
+    const G = T || (g.ringBody && g.ringBody.kind === 'giant' ? g.ringBody : null);
+    if (G && G.kind === 'giant' && (g.ringBody === G || (g.st.scoop && dist < G.ring * 2))) {
+      if (!T) v.title = `${G.name} · gas giant`;
+      return this.describeSkim(g, G, v);
+    }
     if (!T) {
       v.text = `No course set. Press ${kc('M')}, click a world and choose <b>Set waypoint</b>.`;
       v.detail = 'This panel then guides you there step by step.';
-      return v;
-    }
-    if (T.kind === 'giant' && (g.ringBody === T || (g.st.scoop && dist < T.ring * 2))) {
-      if (g.st.scoop) {
-        v.step = 'land'; v.skim = true;
-        v.text = `Press ${kc('L')} now: the autopilot steers down to ${T.name}'s cloud tops, skims them to scoop helium-3, then climbs back out.`;
-        v.detail = `Engage it early: a steep, fast dive can't be pulled out of at the last moment. It stops when the hold is full or the fuel is down to what getting back to fuel needs. Skimming costs fuel: the clouds slow you down. Any flight key takes over.`;
-      } else {
-        v.step = 'coast';
-        v.text = `${T.name} has no surface, and without a gas scoop its clouds burn.`;
-        v.detail = `Install a gas scoop (${kc('U')}, while landed) to skim it for helium-3. ${kc('Shift')} borrows its gravity for a slingshot.`;
-      }
       return v;
     }
     const p = this.plan;
@@ -397,6 +401,41 @@ export class Nav {
     if (deg > 6) v.text = `Turn <b>${err > 0 ? 'right' : 'left'}</b> ${kc(err > 0 ? 'D' : 'A')} ${deg}° to the <b class="grn">green arrow</b>, ${when}.`;
     else if (!v.fire) v.text = `Aligned. Burn in <b>${toStart.toFixed(1)}</b> days: then hold ${kc('W')}.`;
     else v.text = `Hold ${kc('W')}: <b>${Math.ceil(left)}</b> Δv to go.`;
+  }
+
+  // flying a gas giant by hand: the same steering the scoop autopilot uses, as an arrow
+  describeSkim(g, G, v) {
+    const s = g.ship, st = g.st;
+    if (!st.scoop) {
+      v.step = 'coast';
+      v.text = `${G.name} has no surface, and without a gas scoop its clouds burn.`;
+      v.detail = `Install a gas scoop (${kc('U')}, while landed) to skim its helium layer for helium-3. ${kc('Shift')} borrows its gravity for a slingshot.`;
+      return v;
+    }
+    v.step = 'land'; v.skim = true;
+    const c = scoopSteer(G, g.t, s, st.thrust / mass(s, st), this.skimAp, SK), R = G.R, lp = c.rp / R;
+    const hold = `hold ${Math.floor(cargoUsed(s))} / ${st.cargoCap}`;
+    if (c.safe) {
+      this.skimAp.firing = false;
+      v.text = `Your orbit circles inside ${G.name}'s <b>helium layer</b>: the scoop is filling the hold (${hold}). No burn needed: with no drag up there, the orbit is stable.`;
+      v.detail = `When you're done, set your next waypoint (${kc('M')}) and this panel plots the way out.`;
+      return v;
+    }
+    const where = lp < 1 ? '<span class="bad">a crash course</span>'
+      : lp < CLOUDS ? '<span class="bad">in the clouds, which drag you down</span>'
+      : lp <= HAZE ? '<span class="ok">in the helium layer</span>' : 'above the helium layer';
+    const low = `Your orbit's low point: <b>${lp.toFixed(2)} R</b>, ${where}.`;
+    const fire = this.skimAp.firing = c.err > (this.skimAp.firing ? 0.6 : 2);
+    if (fire) {
+      const goal = c.r < R * CLOUDS ? 'climb out of the clouds'
+        : c.vr < 0 && c.r > R * 1.42 ? (c.rp < R * 1.5 ? 'raise the low point into the layer' : 'lower the low point into the layer')
+        : 'brake into a circle inside the layer';
+      v.arrow = Math.atan2(c.ez, c.ex); v.left = c.err; v.fire = true;
+      const aligned = Math.abs(wrapAngle(v.arrow - s.heading)) < 0.12;
+      v.text = `${aligned ? `Hold ${kc('W')}` : `Turn to the green arrow, then hold ${kc('W')}`} to ${goal}. ${low}`;
+    } else v.text = `Coast. ${low} The arrow comes back when it's time to burn.`;
+    v.detail = `The helium layer is the hazy band from ${CLOUDS} R to ${HAZE} R: circle inside it and the scoop fills the hold (${hold}). The clouds below give more gas but drag you down. ${kc('F')} flies the arrow's burn, or press ${kc('L')} and the autopilot does it all.`;
+    return v;
   }
 
   describeRing(g, lc, v) {

@@ -182,6 +182,25 @@ export function rimTexture() {
   return rimTex;
 }
 
+// a gas giant from above (the sprite spans 2 R): the bright limb, a faint line at the
+// cloud tops (clouds R) and the half-opaque helium layer out to haze R, with a clear edge
+const hazeTex = {};
+export function hazeTexture(clouds, haze) {
+  const key = clouds + ':' + haze;
+  if (hazeTex[key]) return hazeTex[key];
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 512;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+  const f = (x) => clamp01(x / 2);
+  for (const [x, a] of [[0, 0], [0.97, 0], [1, 0.45], [1.1, 0.22], [clouds - 0.02, 0.17], [clouds, 0.36], [clouds + 0.02, 0.14],
+    [haze - 0.03, 0.11], [haze, 0.4], [haze + 0.02, 0.07], [2, 0]]) g.addColorStop(f(x), `rgba(255,255,255,${a})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  return (hazeTex[key] = new THREE.CanvasTexture(cv));
+}
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+
 export function galaxyTexture(g) {
   const S = 1024;
   const out = document.createElement('canvas');

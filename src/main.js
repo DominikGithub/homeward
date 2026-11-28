@@ -8,13 +8,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RES, ITEMS, RECIPES, BUILDINGS, MODULES, PHYS, LIFE, RAD, WARPS, DEPOT } from './config.js';
 import { BODY, SYS, bodyPos, bodyVel, activeBodies, envAt, warpCap } from './universe.js';
 import { newShip, stats, mass, deltaV, fuelForDv, turnRate, canAfford, spend, stow, cargoUsed } from './ship.js';
-import { stepFlight, substep, predict, landCandidate, ringBody, threats } from './sim.js';
+import { stepFlight, substep, predict, landCandidate, ringBody, threats, CLOUDS, HAZE } from './sim.js';
 import { Rocks, rockRadius, rockMass } from './rocks.js';
 import { Colony } from './colony.js';
 import { FlightView } from './flightview.js';
 import { SurfaceView, genDeposits } from './surface.js';
 import { StarMap } from './map.js';
-import { Nav, Lifeline, parkOrbit, launchDv, scoopSteer } from './nav.js';
+import { Nav, Lifeline, parkOrbit, launchDv, scoopSteer, orbitLow } from './nav.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Sfx } from './audio.js';
@@ -418,14 +418,16 @@ class Game {
     if (this.autopilot?.mode === 'land') { this.autopilotOff('Landing cancelled: you have the controls'); return; }
     const ap = this.autopilot;
     if (ap?.mode === 'scoop') {
-      if (ap.phase === 'skim') { ap.phase = 'climb'; this.ui.toast(`Climbing out of ${ap.body.name}'s clouds`, '#7dff9a'); }
+      if (ap.mode === 'scoop') this.autopilotOff(ap.safe ? `Autopilot off: your orbit stays in ${ap.body.name}'s helium layer` : 'Autopilot off: you have the controls');
       else this.autopilotOff('Autopilot off: you have the controls');
       return;
     }
     const lc = this.landCand;
+    // a gas giant to skim: when there's nothing to land on, or the giant is your waypoint
+    // (inside one of its moons' rings, L still means the giant you're heading for)
+    const gb = this.scoopBody();
+    if (gb && (!lc || (this.waypointBody === gb && lc.body !== gb))) { this.scoopKey(gb); return; }
     if (!lc) {
-      const gb = this.scoopBody();
-      if (gb) { this.scoopKey(gb); return; }
       this.ui.toast('To land, fly inside a world\'s dashed ring first (the Ship OS panel shows how)', '#ff4d61');
       this.sfx.ui();
       return;
@@ -454,23 +456,24 @@ class Game {
     return null;
   }
 
-  // L / Space near a gas giant: the scoop autopilot dives to the cloud tops, skims them
-  // until the hold is full or the fuel is down to the reserve, then climbs out
+  // L / Space near a gas giant: the scoop autopilot takes the ship down into the helium
+  // layer (the drag-free haze above the clouds) and circles there until the hold is full.
+  // It engages even on a low tank: then it only burns to keep the ship out of the clouds.
   scoopKey(b) {
     const s = this.ship, st = this.st;
     const no = (msg) => { this.ui.toast(msg, '#ff4d61'); this.sfx.ui(); };
     if (!st.scoop) { no(`${b.name} is a gas giant: no ground to land on. A gas scoop (U, while landed) lets you skim it for helium-3`); return; }
     if (cargoUsed(s) >= st.cargoCap - 0.5) { no('Hold full: no room for helium-3'); return; }
     const reserve = this.scoopReserve(b) ?? Math.max(s.fuel * 0.3, 2 * this.climbFuel(b));
-    if (s.fuel <= reserve + 2) { no(`Too little fuel to skim: keep ~${Math.ceil(reserve)} to get back to fuel`); return; }
-    this.autopilot = { mode: 'scoop', body: b, rel: 0, phase: 'skim', reserve, firing: false };
+    this.autopilot = { mode: 'scoop', body: b, rel: 0, reserve, firing: false, safe: false, low: false, where: 'down' };
     if (this.warpIdx > 0) this.warpIdx = 0;
     this.sfx.ui();
-    this.ui.log(`Scoop autopilot: skimming <b>${b.name}</b> for helium-3. It keeps ~${Math.ceil(reserve)} fuel to get back to fuel.`, '#ff7ad9');
+    if (s.fuel <= reserve) this.ui.log(`Scoop autopilot on, but fuel (${Math.floor(s.fuel)}) is at the ~${Math.ceil(reserve)} you need to get back to fuel: it only burns to keep you out of ${b.name}'s clouds.`, '#ffb24a');
+    else this.ui.log(`Scoop autopilot: down to <b>${b.name}</b>'s helium layer to scoop helium-3. It keeps ~${Math.ceil(reserve)} fuel to get back to fuel.`, '#ff7ad9');
   }
 
-  // fuel to keep while skimming: the lifeline's cheapest trip to fuel +10%, plus the climb
-  // out of the clouds (null until the lifeline knows one)
+  // fuel to keep while skimming: the lifeline's cheapest trip to fuel +10%, plus a margin
+  // for leaving the giant's deep well (null until the lifeline knows one)
   scoopReserve(b) {
     const o = this.lifeline.ready ? this.lifeline.opts[0] : null;
     return o ? o.fuel * 1.1 + this.climbFuel(b) : null;
@@ -478,36 +481,43 @@ class Game {
 
   climbFuel(b) { return fuelForDv(this.ship, this.st, 0.6 * Math.sqrt(b.GM / b.R)); }
 
-  flyScoop(dt) {
+  // HUD words for flying a gas giant by hand: where your orbit's low point lies
+  lowPoint(b) {
+    const o = orbitLow(b, this.t, this.ship, SC), lp = o.rp / b.R, n = `low point ${lp.toFixed(2)} R`;
+    if (lp < 1) return `<span class="bad">${n}: crash course</span>`;
+    if (lp < CLOUDS) return `<span class="bad">${n}: in the clouds (drag)</span>`;
+    if (lp <= HAZE) return `<span class="ok">${n}: in the helium layer</span>`;
+    return `${n}: above the helium layer (${CLOUDS}–${HAZE} R)`;
+  }
+
+  // one physics substep (h game days) of the scoop autopilot. It runs inside the physics
+  // loop, so a slow frame or time warp can't make it miss a burn on the way down.
+  flyScoop(h) {
     const ap = this.autopilot, s = this.ship, st = this.st, b = ap.body;
-    if (ap.phase === 'skim') {
-      // deep in a giant's well, the cost of getting away swings with where you are on the
-      // orbit: follow it down at once, but up only slowly, so one bad moment doesn't end
-      // the skim (the cheap moments come round every orbit)
-      const want = this.scoopReserve(b);
-      if (want != null) ap.reserve = want < ap.reserve ? want : ap.reserve + (want - ap.reserve) * (1 - Math.exp(-dt / 20));
-      const full = cargoUsed(s) >= st.cargoCap - 0.05;
-      if (full || s.fuel <= ap.reserve) {
-        ap.phase = 'climb';
-        const o = this.lifeline.opts[0];
-        this.ui.log(full ? `Hold full: climbing out of ${b.name}'s clouds` : `Fuel down to the reserve for the trip to ${o ? o.body.name : 'fuel'}: climbing out of the clouds`, '#7dff9a');
-      }
-    }
+    // deep in a giant's well, the cost of getting away swings with where you are on the
+    // orbit: follow it down at once, but up only slowly
+    const want = this.scoopReserve(b);
+    if (want != null) ap.reserve = want < ap.reserve ? want : ap.reserve + (want - ap.reserve) * (1 - Math.exp(-h / 20));
     const c = scoopSteer(b, this.t, s, st.thrust / mass(s, st), ap, SC);
+    ap.safe = c.safe;
+    ap.where = c.r > b.R * HAZE ? 'down' : c.r < b.R * CLOUDS ? 'up' : 'in';
     if (c.r > b.ring * 2.3) { this.autopilotOff(`Too far from ${b.name}: autopilot off`); return 0; }
-    if (ap.phase === 'climb' && Math.abs(c.dr) < b.R * 0.08 && c.err < 1.5) {
+    const full = cargoUsed(s) >= st.cargoCap - 0.05, low = ap.low = s.fuel <= ap.reserve;
+    if (c.safe && (full || low)) {
+      // done: the orbit in the layer is stable, so the ship can simply stay
       this.autopilot = null;
-      this.ui.toast(`Parked in orbit above ${b.name}`, '#7dff9a'); this.sfx.ui();
-      this.ui.log(`Scoop autopilot done: ${Math.floor(s.cargo.helium3 || 0)} helium-3 in the hold. Set a waypoint (M) and follow the Ship OS.`, '#ff7ad9');
+      const o = this.lifeline.opts[0], he = Math.floor(s.cargo.helium3 || 0);
+      this.ui.toast(full ? `Hold full · orbiting in ${b.name}'s helium layer` : `Fuel at the reserve · orbiting in ${b.name}'s helium layer`, '#7dff9a'); this.sfx.ui();
+      this.ui.log(`${full ? 'Hold full' : `Fuel down to what getting back to ${o ? o.body.name : 'fuel'} needs`}: ${he} helium-3 aboard. Your orbit in the helium layer is stable (no drag up there), so stay as long as you like. Set a waypoint (M) and follow the Ship OS.`, '#ff7ad9');
       return 0;
     }
     if (s.fuel <= 0) { this.autopilotOff('Out of fuel: autopilot off'); return 0; }
-    // burn off the velocity error (with a little hysteresis); between burns, face prograde
-    // so the nose is ready for the next push against the clouds
-    ap.firing = c.err > (ap.firing ? 0.6 : 2);
-    // (turns in game time: the autopilot keeps up when you warp)
-    const aligned = this.steerTo(ap.firing || c.err > 2 ? Math.atan2(c.ez, c.ex) : Math.atan2(c.pz, c.px), dt * WARPS[this.warpIdx]);
-    return ap.firing && aligned ? 1 : 0;
+    // burn off the velocity error (with a little hysteresis). At the reserve it only burns
+    // when the orbit would dip into the clouds: getting home matters more than the gas
+    let fire = ap.firing = c.err > (ap.firing ? 0.6 : 2);
+    if (low && c.rp >= b.R * 1.42) fire = false;
+    const aligned = this.steerTo(fire ? Math.atan2(c.ez, c.ex) : Math.atan2(c.pz, c.px), h);
+    return fire && aligned ? 1 : 0;
   }
 
   // N: set course for the cheapest world you can still refuel at
@@ -554,7 +564,6 @@ class Game {
   // a goal: zero while braking, or a gentle AP_BACK toward the world when a fast pass
   // carried the ship out of the ring. It burns once the nose points the right way.
   flyAutopilot(dt) {
-    if (this.autopilot.mode === 'scoop') return this.flyScoop(dt);
     const ap = this.autopilot, s = this.ship, b = ap.body;
     bodyPos(b, this.t, P); bodyVel(b, this.t, V);
     const dx = s.x - P[0], dz = s.z - P[1], d = Math.hypot(dx, dz);
@@ -903,7 +912,7 @@ class Game {
       if (inp.hit('KeyL', 'Space')) this.landKey();
       if (inp.hit('KeyN')) this.refuelKey();
       if (this.state !== 'flight') return;
-      if (this.autopilot) thrust = this.flyAutopilot(dt);
+      if (this.autopilot) thrust = this.autopilot.mode === 'scoop' ? (this.autopilot.firing ? 1 : 0) : this.flyAutopilot(dt);
       else if (inp.is('KeyF') && !turn && !thrust) {
         const b = this.nav.burn();
         if (b) { this.flyingBurn = true; thrust = this.steerTo(b.heading, dt) && b.fire && s.fuel > 0 ? 1 : 0; }
@@ -925,8 +934,10 @@ class Game {
     this.rocks.update(this.t, s.x, s.z);
     let remain = gdt, guard = 0;
     const deepRocks = this.env.isVoid || this.env.belt;
+    const scooper = !frozen && this.autopilot?.mode === 'scoop';
     while (remain > 1e-9 && guard++ < 4000) {
-      const h = Math.min(remain, substep(this));
+      const h = Math.min(remain, substep(this), scooper ? 0.02 : Infinity);
+      if (scooper) thrust = ctl.thrust = this.autopilot?.mode === 'scoop' ? this.flyScoop(h) : 0;
       const px = s.x, pz = s.z;
       const r = stepFlight(this, h, ctl);
       remain -= h;
@@ -1003,25 +1014,27 @@ class Game {
     let prompt = '';
     const lc = this.landCand;
     const ap = this.autopilot;
-    if (ap?.mode === 'scoop') prompt = ap.phase === 'skim'
-      ? `<b>Scoop autopilot</b> skimming ${ap.body.name} · ${Math.floor(s.cargo.helium3 || 0)} helium-3 · hold ${Math.floor(cargoUsed(s))} / ${st.cargoCap} · ${kc('L')} climb out · any flight key takes over`
-      : `<b>Scoop autopilot</b> climbing out of ${ap.body.name}'s clouds · any flight key takes over`;
+    if (ap?.mode === 'scoop') prompt = `<b>Scoop autopilot</b> ${ap.where === 'in' ? `circling in ${ap.body.name}'s helium layer` : ap.where === 'up' ? `climbing out of ${ap.body.name}'s clouds` : `heading down to ${ap.body.name}'s helium layer`} · ${Math.floor(s.cargo.helium3 || 0)} helium-3 · hold ${Math.floor(cargoUsed(s))} / ${st.cargoCap} · ${kc('L')} or any flight key takes over`;
     else if (ap) prompt = ap.mode === 'land' && lc?.body !== ap.body && ap.rel < PHYS.landMaxRel
       ? `<b>Autopilot</b> heading back into ${ap.body.name}'s ring to land · any flight key takes over`
       : `<b>Autopilot</b> braking ${ap.mode === 'land' ? 'to land on' : 'against'} ${ap.body.name} · ${Math.round(ap.rel)} → under ${ap.mode === 'land' ? PHYS.landMaxRel : Math.round(PHYS.landMaxRel * 0.6)} · any flight key takes over`;
     else if (mineRock) prompt = `${kc('hold E')} grapple &amp; mine the ${RES[mineRock.type].name} rock${this.grapple ? ` · ${Math.round(this.grapple / 1.2 * 100)}%` : ''}`;
+    else if (st.scoop && lc && this.scoopBody() && this.waypointBody === this.scoopBody()) prompt = `${kc('L')} skim ${this.scoopBody().name} for helium-3 (autopilot) · ${this.lowPoint(this.scoopBody())}`;
     else if (lc) {
       const cost = this.landNeed(lc).fuel, short = this.ship.fuel < cost ? ' <span class="bad">(not enough)</span>' : '';
       prompt = lc.rel <= PHYS.landMaxRel
         ? `${kc('L')} land on ${lc.body.name} · ${Math.ceil(cost)} fuel${short}`
         : `${kc('L')} brake &amp; land on ${lc.body.name} (${Math.round(lc.rel)} → under ${PHYS.landMaxRel}) · ~${Math.ceil(cost)} fuel${short} · ${kc('R')} brake only`;
     } else if (this.flyingBurn) prompt = `Ship OS is flying the burn · release ${kc('F')} to stop`;
-    else if (st.scoop && this.scoopBody()) prompt = `${kc('L')} skim ${this.scoopBody().name} for helium-3 (autopilot)${ringB ? ` · ${kc('Shift')} borrow its gravity` : ''}`;
+    else if (st.scoop && this.scoopBody()) prompt = `${kc('L')} skim ${this.scoopBody().name} for helium-3 (autopilot) · ${this.lowPoint(this.scoopBody())}${ringB ? ` · ${kc('Shift')} borrow its gravity` : ''}`;
     else if (ringB) prompt = `${kc('Shift')} borrow ${ringB.name}'s gravity${ringB.kind === 'giant' ? ' · its clouds burn without a gas scoop' : ''}`;
     if (!ap && this.nearBody?.kind === 'giant' && (this.scooping || this.scoopFull)) {
+      const gb = this.nearBody;
+      bodyPos(gb, this.t, P);
+      const deep = Math.hypot(s.x - P[0], s.z - P[1]) < gb.R * CLOUDS;
       prompt = this.scooping
-        ? `Scooping helium-3 from ${this.nearBody.name} into your hold · ${Math.floor(cargoUsed(s))} / ${st.cargoCap}`
-        : `<span class="bad">Hold full: the scoop has nowhere to put helium-3.</span> Climb out of the clouds (they slow you down)`;
+        ? `Scooping helium-3 ${deep ? `in ${gb.name}'s clouds (rich, but they drag you down)` : `in ${gb.name}'s helium layer`} · hold ${Math.floor(cargoUsed(s))} / ${st.cargoCap} · ${this.lowPoint(gb)}`
+        : `<span class="bad">Hold full: the scoop has nowhere to put helium-3.</span>${deep ? ' Climb out of the clouds (they slow you down)' : ''}`;
     }
     this.scooping = false; this.scoopFull = false;
     ui.prompt(prompt);
