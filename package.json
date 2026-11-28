@@ -1,0 +1,18 @@
+{
+  "name": "homeward",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fly, land, mine, build and upgrade your way home across the gap between two galaxies.",
+  "type": "module",
+  "scripts": {
+    "dev": "esbuild src/main.js --bundle --format=esm --outfile=web/bundle.js --servedir=web --serve=8000",
+    "build": "node tools/build.mjs",
+    "check": "node tools/check-balance.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.5"
+  }
+}

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Homeward</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="m-title">
+<canvas id="view"></canvas>
+<div id="vignette" class="vignette"></div>
+<div id="flash" class="flash"></div>
+
+<!-- in-game HUD -->
+<div id="hud" class="hud" hidden>
+  <div class="hud-tl">
+    <div class="kicker" id="hudWhere">—</div>
+    <div class="lvl-name" id="hudPlace">—</div>
+    <div class="day" id="hudDay">Day 0</div>
+    <div class="objective" id="hudObj"><span class="obj-k">Next</span><span id="hudObjText"></span></div>
+  </div>
+  <div class="hud-r">
+    <div class="hud-tr" id="gauges"></div>
+    <div class="nav" id="nav" hidden>
+      <div class="nav-head"><span class="kicker">Ship OS · nav</span><span class="nav-steps" id="navSteps"></span></div>
+      <div class="nav-title" id="navTitle"></div>
+      <div class="nav-text" id="navText"></div>
+      <div class="nav-detail" id="navDetail"></div>
+    </div>
+  </div>
+  <div class="mode" id="hudMode">
+    <span class="mode-dot"></span>
+    <span class="mode-name" id="hudModeName">Flight</span>
+    <span class="mode-desc" id="hudModeDesc"></span>
+  </div>
+  <div class="warp" id="hudWarp"></div>
+  <div class="markers" id="markers"></div>
+  <div class="alert" id="alert"></div>
+  <div class="toast" id="toast"></div>
+  <div class="log" id="log"></div>
+  <div class="bottom">
+    <div class="prompt" id="prompt"></div>
+    <div class="readout" id="readout"></div>
+    <div class="keys" id="keys"></div>
+  </div>
+</div>
+
+<!-- side panel: craft · ship · build · base -->
+<aside id="panel" class="panel" hidden>
+  <div class="panel-head"><div class="tabs" id="tabs"></div><button class="x" id="panelClose" aria-label="Close">✕</button></div>
+  <div class="panel-body" id="panelBody"></div>
+  <div class="panel-foot">Esc closes · number keys switch tabs</div>
+</aside>
+
+<!-- star map -->
+<div id="map" class="map" hidden>
+  <canvas id="mapCanvas"></canvas>
+  <div class="map-head">
+    <div><div class="kicker">Star map</div><div class="map-title" id="mapWhere">—</div></div>
+    <div class="map-zoom" id="mapZoom">
+      <button class="btn ghost" data-zoom="ship">Ship</button>
+      <button class="btn ghost" data-zoom="system">System</button>
+      <button class="btn ghost" data-zoom="galaxy">Galaxy</button>
+      <button class="btn ghost" data-zoom="universe">Both galaxies</button>
+    </div>
+  </div>
+  <div class="map-card" id="mapCard" hidden></div>
+  <div class="map-help">drag to pan · wheel to zoom · click a world · <b>M</b> closes</div>
+</div>
+
+<!-- launch confirmation -->
+<div id="launch" class="launch" hidden>
+  <div class="kicker">Ship</div>
+  <div class="launch-title" id="launchTitle">Launch</div>
+  <p id="launchText"></p>
+  <div class="btn-row"><button class="btn" id="btnLaunch">Launch <span class="kc">Space</span></button><button class="btn ghost" id="btnStay">Stay <span class="kc">Esc</span></button></div>
+</div>
+
+<section class="screen title" id="scrTitle" hidden>
+  <div class="kicker">a long way from home</div>
+  <h1 class="title-name">Homeward</h1>
+  <p class="title-line">A failed jump threw you into <em>Andara</em>, a small galaxy far from the Milky Way.
+    Land on its worlds, mine them, build bases, and grow your little ship into something that can cross the
+    <em>Long Dark</em> to Earth.</p>
+  <div class="btn-row big">
+    <button class="btn" id="btnContinue" hidden>Continue voyage</button>
+    <button class="btn" id="btnNew">New voyage</button>
+  </div>
+  <p class="foot">Keyboard and mouse · sound on · H for help in game</p>
+</section>
+
+<section class="screen intro" id="scrIntro" hidden>
+  <div class="kicker">Day 0</div>
+  <h2 class="intro-name">The wrong sky</h2>
+  <div class="story">
+    <p>The fold drive was supposed to take you to Proxima. It tore instead, and threw you two galaxies away.</p>
+    <p>You came down on <b>Mirr</b>, a frozen moon-sized world, with a cracked hull and almost no fuel. The Milky Way is a smudge of light in the distance. Earth is in there.</p>
+    <p>Your ship is small, and it can't cross the empty gap between galaxies yet. So:
+      <b class="amb">mine</b> worlds, <b class="grn">build</b> bases, <b class="cy">upgrade</b> the ship.
+      Go fast with a fusion or lattice drive, or build a big slow ark that feeds itself, and send robots ahead to set up depots in the dark.</p>
+  </div>
+  <div class="btn-row big"><button class="btn" id="btnBegin">Step outside</button></div>
+</section>
+
+<section class="screen navintro" id="scrNav" hidden>
+  <div class="kicker">Ship OS online</div>
+  <h2 class="intro-name">How to fly to another world</h2>
+  <ol class="nav-how">
+    <li><b class="gold">Target.</b> The <b>NEXT</b> marker is where you're going. To pick another world: <span class="kc">M</span>, click it, <b>Set waypoint</b>.</li>
+    <li><b class="grn">Burn.</b> Turn to the <b class="grn">green arrow</b> (<span class="kc">A</span> <span class="kc">D</span>) and hold <span class="kc">W</span> until the panel says the burn is done. The green dashed line shows the course it sets up. Hold <span class="kc">F</span> and the ship flies the burn for you.</li>
+    <li><b class="cy">Coast.</b> Your cyan path now crosses the target's dashed ring. Let it drift; <span class="kc">.</span> speeds up time.</li>
+    <li><b class="amb">Land.</b> Inside the ring press <span class="kc">L</span> or <span class="kc">Space</span>. Too fast? The autopilot brakes first, then lands. <span class="kc">R</span> only brakes.</li>
+  </ol>
+  <p class="intro-text">The <b>Ship OS</b> panel under your gauges always says the next step.</p>
+  <div class="btn-row"><button class="btn" id="btnNavGo">Got it <span class="kc">Space</span></button></div>
+</section>
+
+<section class="screen pause" id="scrPause" hidden>
+  <div class="kicker">Paused</div>
+  <h2 class="intro-name">Holding still</h2>
+  <div class="btn-col">
+    <button class="btn" id="btnResume">Resume</button>
+    <button class="btn ghost" id="btnHelp">Controls &amp; tips</button>
+    <button class="btn ghost" id="btnTow">Call a salvage tow (costs cargo and time)</button>
+    <button class="btn ghost" id="btnQuit">Save &amp; quit to title</button>
+  </div>
+</section>
+
+<section class="screen help" id="scrHelp" hidden>
+  <div class="kicker">How to play</div>
+  <h2 class="intro-name">Controls</h2>
+  <div class="help-grid">
+    <div>
+      <h4>Flying</h4>
+      <ul>
+        <li><span class="kc">W</span> <span class="kc">S</span> main / reverse thrust (burns fuel)</li>
+        <li><span class="kc">A</span> <span class="kc">D</span> turn</li>
+        <li><span class="kc">Shift</span> inside a dashed ring: <b class="cy">borrow</b> that body's gravity (3× pull, free)</li>
+        <li><span class="kc">L</span> / <span class="kc">Space</span> inside a dashed ring: land. Too fast (over 45)? The autopilot brakes first, then lands. If braking carries you out of the ring, it flies back in</li>
+        <li><span class="kc">L</span> near a gas giant (with a gas scoop): the scoop autopilot skims its cloud tops for helium-3, then climbs back out</li>
+        <li><span class="kc">R</span> autopilot: brake against the world whose ring you're in</li>
+        <li><span class="kc">N</span> set course for the cheapest world you can still refuel at</li>
+        <li><span class="kc">F</span> hold: the ship flies the burn the <b class="grn">Ship OS</b> suggests</li>
+        <li><span class="kc">E</span> grapple &amp; mine a rock you've matched speed with</li>
+        <li><span class="kc">,</span> <span class="kc">.</span> time warp: up to 4× in systems, 64× between galaxies</li>
+        <li>wheel / <span class="kc">+</span> <span class="kc">−</span> zoom · <span class="kc">V</span> chase camera</li>
+      </ul>
+    </div>
+    <div>
+      <h4>On a world</h4>
+      <ul>
+        <li><span class="kc">W</span> <span class="kc">S</span> walk · <span class="kc">A</span> <span class="kc">D</span> turn · <span class="kc">Shift</span> run · <span class="kc">Space</span> jump</li>
+        <li><span class="kc">E</span> hold to mine · use buildings · board the ship. The prompt at the bottom always says what E does.</li>
+        <li><span class="kc">B</span> build · <span class="kc">C</span> craft · <span class="kc">U</span> ship upgrades. A green number next to a key = things you can do right now.</li>
+        <li><span class="kc">,</span> <span class="kc">.</span> let time pass (extractors keep digging)</li>
+      </ul>
+      <h4>Everywhere</h4>
+      <ul>
+        <li><span class="kc">M</span> star map, waypoints, robot probes, voyage planner</li>
+        <li><span class="kc">I</span> storage: what is in your tank, pantry, hold and bases</li>
+        <li><span class="kc">Esc</span> / <span class="kc">P</span> pause</li>
+      </ul>
+    </div>
+    <div class="tips">
+      <h4>Where your things are</h4>
+      <ul>
+        <li><b class="amb">Fuel tank</b>: fuel only. Crafted fuel goes straight in. Fuel can't be unloaded or stored at a base.</li>
+        <li><b class="grn">Pantry</b>: rations only. <b>Hold</b>: materials and parts. It has limited space, and every unit adds mass.</li>
+        <li><b>Base storage</b>: one per world, at your hub. Extractors fill it. Crafting, building and upgrades there use your hold <i>and</i> the base. To take things to another world, load them (<span class="kc">I</span>).</li>
+        <li>A machine unlocks its recipe on its <b>whole world</b>: press <span class="kc">C</span> anywhere there.</li>
+      </ul>
+      <h4>Flying to another world</h4>
+      <ul>
+        <li>The <b class="grn">Ship OS</b> panel (under the gauges) plots a course to your NEXT waypoint and says each step: <b>burn → coast → brake → land</b>.</li>
+        <li><b class="grn">Burn</b>: turn to the green arrow, hold <span class="kc">W</span> (or <span class="kc">F</span>). It may say <i>wait for the launch window</i>: then just coast or warp.</li>
+        <li>It watches your fuel: it warns before a <b class="red">one-way trip</b> and says when it's your <b class="red">last chance</b> to reach a world with ice. <span class="kc">N</span> sets course there.</li>
+      </ul>
+      <h4>Staying alive</h4>
+      <ul>
+        <li>The <b class="cy">dashed path</b> shows where you'll drift. Amber end = you'll touch a world, red = you'll hit something deadly.</li>
+        <li>Planets move. Aim where they <i>will</i> be: the amber ghost circle marks your waypoint at closest approach.</li>
+        <li>Inside a star system the ship's recyclers feed you. In deep space you eat <b class="grn">rations</b>.</li>
+        <li>Galaxy rims and the void are full of <b class="red">radiation</b>. Shielding blocks it; a base or depot heals it.</li>
+        <li>Every module adds mass. A heavier ship gets less speed from each tank.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="btn-row"><button class="btn" id="btnHelpClose">Got it</button></div>
+</section>
+
+<section class="screen result fail" id="scrDead" hidden>
+  <div class="kicker">Voyage over</div>
+  <h2 class="intro-name" id="deathTitle">Lost</h2>
+  <p class="intro-text" id="deathText"></p>
+  <p class="foot" id="deathDay"></p>
+  <div class="btn-row big">
+    <button class="btn" id="btnCheckpoint">Back to your last landing</button>
+    <button class="btn ghost" id="btnNew2">New voyage</button>
+  </div>
+</section>
+
+<section class="screen result" id="scrWon" hidden>
+  <div class="kicker">Earth</div>
+  <h2 class="title-name small">Home</h2>
+  <p class="intro-text">Blue sky. Real gravity. The sea sounds exactly the way you remembered.</p>
+  <div class="won-kind" id="wonKind"></div>
+  <div class="stats" id="wonStats"></div>
+  <div class="btn-row big">
+    <button class="btn" id="btnKeep">Walk on Earth</button>
+    <button class="btn ghost" id="btnNew3">New voyage</button>
+  </div>
+</section>
+
+<button id="soundNote" class="sound-note" hidden>♪ Click here once to turn on sound</button>
+
+<div id="nogl" class="screen" hidden>
+  <h2 class="screen-title">WebGL is not available</h2>
+  <p class="intro-text">This game needs a browser with WebGL 2 enabled.</p>
+</div>
+
+<script type="module" src="bundle.js"></script>
+</body>
+</html>

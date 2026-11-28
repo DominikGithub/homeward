@@ -1,0 +1,179 @@
+# Homeward: game design
+
+## The pitch
+
+You are a human in a small spacecraft, two galaxies from home. You can fly anywhere. To
+get home you must make the ship **better**, and that takes many different materials
+from many different worlds. The gap between the galaxies (the **Long Dark**) is too long,
+too empty and too radioactive for the ship you start with. How you beat it is your choice:
+
+- **Go fast**: a fusion or lattice drive crosses in weeks. It needs rare materials
+  (uranium, helium-3, crystal), and at that speed a pebble is a bomb, so you need radar or
+  a deflector.
+- **Go big and slow**: an ark that feeds itself (recycler + sky garden) and is shielded
+  against radiation. It is too slow to cross in one go, so it hops between rogue worlds,
+  where **robot probes** you sent ahead have built **depots** with fuel and rations, and
+  where you can rest to heal radiation.
+- **Something in between**: fusion plus a bigger pantry.
+
+The design takes its look and its gravity idea from Borrowed Gravity: Shift still
+**borrows** a world's gravity. But now you steer, burn fuel, land, walk, mine and build.
+
+## Pillars
+
+1. **Fly anywhere, with real gravity.** Planets orbit their stars on circular orbits, so a
+   flyby can steal real speed (a true gravity assist). The predicted path is always on screen.
+2. **Every world is a place.** Landing puts you on a small round planet you can walk around,
+   with deposits to mine and room for a base.
+3. **Bigger is slower.** Every module has mass. The rocket equation decides how much speed
+   a tank of fuel buys. A huge ship needs a better engine or more stops.
+4. **The planner never lies.** The star map's voyage planner shows, for the ship you have
+   now, whether you'd make it: rations, radiation dose, rock warning time. "Not yet" is the
+   hint about what to build next.
+5. **Boring stretches are optional.** Time warp (up to 64×) exists for the long empty
+   crossings. It drops back to 1× by itself when something needs you.
+
+## Units
+
+- **Time is in days.** 1 day = 1 real second at 1× warp. The HUD shows "Day N".
+- Distances are in units, speeds in units/day. A star system is about 1,400 across,
+  Andara is about 20,000 across, and the Long Dark is about 100,000 long.
+
+## The universe
+
+```
+ Andara (start, radius 9.8k)          The Long Dark (~100k)                 Milky Way (radius 31k)
+ ┌─────────────────────┐   rim belt                                rim belt  ┌───────────────
+ │ Kael ★ (start)      │   ░░░    Wanderer ●   Shoal ∴   Hollow ●   Ember ●   ░░░   Sol ★ Earth
+ │ Serrat ★  Ilun ★    │   ░░░                                    Cinder ∴   ░░░
+ │        Lastlight ★ ─┼───────────────────────────────────────────────────────────▶
+ └─────────────────────┘
+```
+
+| System | Worlds (resources) |
+|---|---|
+| **Kael** (yellow, start) | Mirr: ice world (ice, iron, silicon), the crash site · Tovan: desert (silicon, iron) · Ossa: living world (carbon, ice) · Brann: gas giant with rings (helium-3) · Kesh: Brann's moon (ice, iron, **uranium**) · asteroid belt (iron, silicon, ice) |
+| **Serrat** (red dwarf) | Cinder: volcanic (**uranium**, iron) · Ashar: red desert (silicon, iron, ice) · Velm: gas giant (helium-3) |
+| **Ilun** (blue, extra radiation) | Vitra: crystal world (**crystal**, silicon) · Hesk: ice giant (helium-3) · Nim: icy moon (ice, crystal) · belt with crystal rocks |
+| **Lastlight** (orange, at the rim) | Harbor: living world with everything common · Thule: rock (iron, uranium) |
+| **The Long Dark** | rogue worlds **Wanderer**, **Hollow** and **Ember**, each with only a few deposits · rock fields **The Shoal** and **Cinder Drift** · random loose rocks |
+| **Sol** (Milky Way) | **Earth** (land here to win) · Moon · Mars · Jupiter |
+
+Every raw resource can be found in Andara (the balance check enforces this).
+
+## Resources and crafting
+
+Raw: **ice, iron, silicon, carbon, uranium, helium-3 (scoop only), crystal**.
+
+| Recipe | In | Out | Where |
+|---|---|---|---|
+| Fuel | 2 ice | 6 fuel | ship's field kit (anywhere, even in flight) |
+| Hull patch | 1 plate | +25 hull | field kit |
+| Emergency rations | 3 carbon | 3 rations | field kit |
+| Bulk fuel | 3 ice | 18 fuel | Electrolyser |
+| Alloy plates | 2 iron | 1 plate | Smelter |
+| Circuits | 2 silicon + 1 iron | 1 circuit | Fabricator |
+| Rations | 2 carbon + 1 ice | 8 rations | Greenhouse |
+| Fuel rods | 3 uranium + 1 plate | 1 rod | Enricher |
+| Lattice | 3 crystal + 1 circuit | 1 lattice | Crystal forge |
+| Robot probe | 5 plates + 3 circuits + 1 rod | 1 probe | Robot workshop |
+
+Crafting draws from your hold and, when you're landed at a base, from its storage.
+
+## Bases
+
+The first building on a world must be a **Base hub**. It stores what extractors dig, and
+its bunk heals radiation quickly (0.6%/day, versus 0.12%/day elsewhere on the ground).
+**Extractors** sit on a deposit and dig 0.12 units/day forever, also while you're away.
+Every other building unlocks recipes on that world. Bases keep working in game time, so
+"let time pass" (warp on the ground) is a real choice.
+
+## The ship
+
+Base mass 6 t. Fuel 0.05 t per unit, cargo 0.03 t per unit. Thrust ÷ mass = acceleration.
+Δv = exhaust velocity × ln(full mass ÷ dry mass).
+
+| Module | Levels |
+|---|---|
+| Engine | Chem (thrust 150, exhaust 330) → Chem II (260, 420) → **Fusion** (420, 1500) → **Lattice** (760, 5200) |
+| Fuel tank | 100 → 200 → 350 → 550 |
+| Hull | 100 → 150 → 220 → 320 HP, and up to 45% less damage |
+| Cargo hold | 40 → 80 → 140 → 220 |
+| Pantry | 30 → 60 → 110 → 180 rations |
+| Recycler | eat 30% / 55% less in deep space |
+| Sky garden | grows 0.03 / 0.07 rations a day |
+| Radiation shield | Water jacket 30% → Laminate 55% → Magnetic 80% |
+| Deflector | vaporises rocks: 120 charge (+6/day) → 300 (+15/day); 15 charge per rock size |
+| Sensors | see rocks 600 → 1,800 → 5,000 away |
+| Gas scoop | skim a gas giant (inside 1.35× its radius) for 2.5 helium-3 a day |
+
+The ship model grows with each module: tanks on the flanks, cargo pods, a habitat wheel,
+a garden dome, a radiation jacket, a deflector halo, a bigger nozzle.
+
+## Flying
+
+- **Gravity**: every world in the nearby system pulls (n-body, GM = 15·R² for planets).
+  Planets and moons move on circular orbits, so a flyby changes your speed.
+- **Borrow (Shift)**: inside a world's dashed ring, its pull is tripled for free. It is
+  the Borrowed Gravity move: tighter slingshots, cheap captures.
+- **Landing (L)**: inside the ring and slower than 45 relative. It costs the fuel to kill
+  your relative speed plus a descent. Touching ground slower than 12 is a free touchdown;
+  faster is a crash that costs hull.
+- **Launch**: you go to a circular orbit at 2 R. That costs the orbital speed × 1.35 in Δv.
+- **Stars** burn the hull inside 2 R and kill you at the surface. **Gas giants** have no
+  surface: inside 1.35 R the clouds slow you down, burn the hull without a scoop, and crush you below 1 R.
+- **Rocks**: damage = 0.0018 × mass × speed². At 30/day a bump is nothing; at 400/day a
+  small rock can kill a scout. Collisions are swept, so fast ships can't tunnel through.
+  Match speed with a rock and hold E to mine it.
+- **Time warp**: 4× inside star systems (or near any world), 16× between stars, 64× in
+  the void. Thrusting or borrowing caps it at 4×. A rock on a collision course that your
+  deflector can't cover drops warp to 1×.
+
+## Survival
+
+| | Rule |
+|---|---|
+| **Rations** | Inside a star's heliosphere, the ship's solar recyclers feed you for free. In deep space (between stars, the void, rogue worlds) you eat 0.1 a day, less with a recycler; a garden grows food everywhere. At 0 you have 40 days before you starve. |
+| **Radiation** | Dose per day: 0.004 inside a heliosphere (+0.05 at blue Ilun), 0.012 between the stars, **0.18 in the Long Dark**, **1.0 in the galaxies' rim belts**. Shielding blocks part of it. Landed, it heals (0.12/day, or 0.6/day at a hub or depot). 100% kills. |
+| **Hull** | Crashes, rocks, star heat, gas-giant clouds. Patch it with plates. |
+| **Fuel** | No fuel means drifting. The pause menu offers a salvage tow to the nearest world you've visited: it costs 40% of your cargo and 150+ days. |
+
+## Robots and depots
+
+A **robot probe** (built at a Robot workshop) launches from the star map, from wherever
+you are. It flies at 320 units/day to the world you picked, lands, and spends 60 days building a
+**depot**. From then on the depot makes fuel (0.7/day, with ice) and rations (0.08/day, with
+carbon), up to 500 fuel and 120 rations. Land there and press E at the depot to refuel and
+restock. Its shelter heals radiation like a hub. Rogue worlds have only a few deposits, so
+probes sent early are what make the slow route work.
+
+## Getting home: the three routes
+
+`npm run check` verifies these numbers on every build. The planner's estimate: burn half
+your Δv now and keep half to brake, then fly a straight line.
+
+| Build | Route | Trip | Rations left | Dose | Result |
+|---|---|---|---|---|---|
+| Starter scout | Harbor → Earth | 1,549 days | runs out | 329% | **no** |
+| Chem II + Tank III | Harbor → Earth | 592 days | runs out | 126% | **no** |
+| Lattice sprinter (lattice, tank III, deep radar, deflector, water jacket, plated hull) | Harbor → Earth | 83 days | 21 | 12% | **yes** |
+| Fusion runner (fusion, tank IV, radar, pantry II, recycler, laminate, armoured hull) | Harbor → Earth | 251 days | 92 | 24% | **yes** |
+| Slow ark (chem II, tank IV, ark hold, closed loop, orchard deck, laminate, armoured hull) | direct | 1,055 days | 180 | 101% | **no** |
+| Slow ark | Harbor → Wanderer → Hollow → Ember → Earth, resting at depots | about 1,064 days of flying | 180 | ≤ 30% per leg | **yes** |
+
+The ark also needs its stops for fuel: with about 210 Δv it can speed up and brake only
+once per tank.
+
+## Guidance
+
+The objective line in the top left walks you through the first hour and then points at the
+long goals: mine ice → craft fuel → found a base → build an extractor → launch → land on
+Tovan → make circuits → install an upgrade → read the planner for Earth → make fuel rods
+→ reach Lastlight → cross the Long Dark → land on Earth.
+
+## Ideas not built (yet)
+
+- Touch controls (the game is keyboard + mouse for now).
+- Planet rotation and day/night on the surface tied to the real star direction.
+- Hostile weather on the surface (heat on volcanic worlds, storms).
+- Robot probes that ferry materials between your bases.
