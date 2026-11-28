@@ -38,6 +38,9 @@ The design takes its look and its gravity idea from Borrowed Gravity: Shift stil
 - **Time is in days.** 1 day = 1 real second at 1× warp. The HUD shows "Day N".
 - Distances are in units, speeds in units/day. A star system is about 1,400 across,
   Andara is about 20,000 across, and the Long Dark is about 100,000 long.
+- On the ground, 1 unit is about a metre (the astronaut is 1.8 tall). The HUD shows surface
+  gravity in g. The small worlds are 0.15 to 0.35 g and floaty, so a jump clears 2 m. Earth
+  is 1 g, so a jump there is a hop of about 25 cm.
 
 ## The universe
 
@@ -57,7 +60,7 @@ The design takes its look and its gravity idea from Borrowed Gravity: Shift stil
 | **Ilun** (blue, extra radiation) | Vitra: crystal world (**crystal**, silicon) · Hesk: ice giant (helium-3) · Nim: icy moon (ice, crystal) · belt with crystal rocks |
 | **Lastlight** (orange, at the rim) | Harbor: living world with everything common · Thule: rock (iron, uranium) |
 | **The Long Dark** | rogue worlds **Wanderer**, **Hollow** and **Ember**, each with only a few deposits · rock fields **The Shoal** and **Cinder Drift** · random loose rocks |
-| **Sol** (Milky Way) | **Earth** (land here to win) · Moon · Mars · Jupiter |
+| **Sol** (Milky Way) | **Earth** (land here to win; it should feel like home: sandy beaches with palms leaning out to sea, leafy woods and snowy pines, flowers, and as an easter egg rabbits that bolt when you come close and gulls circling overhead; instead of the space drone you hear a breeze, birdsong by day, and the sea, louder the nearer the water) · Moon · Mars · Jupiter |
 
 Every raw resource can be found in Andara (the balance check enforces this).
 

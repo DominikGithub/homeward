@@ -1,7 +1,8 @@
 // Walking on a planet: a small round world (you can walk all the way around it),
 // deposits to mine, your landed ship, and the base you build. Third-person camera.
 import * as THREE from 'three';
-import { terrainFn, surfaceColor, seaLevel, lookOf, PALETTES } from './textures.js';
+import { terrainFn, surfaceColor, shoreColor, seaLevel, lookOf, PALETTES } from './textures.js';
+import { EarthLife } from './earth.js';
 import { buildAstronaut, buildBuilding, buildDeposit, buildShip, ghostOf, GEAR_H } from './models.js';
 import { BUILDINGS, RES } from './config.js';
 import { rng, hashStr, makeNoise, clamp, lerp } from './util.js';
@@ -93,23 +94,25 @@ export class SurfaceView {
     const hf = terrainFn(b), fd = makeNoise(hashStr(b.id) + 5);
     const sea = seaLevel(b);
     this.seaR = sea >= 0 ? Rs + (sea - 0.5) * 7 : -1;
-    this.height = (u) => {
-      const n = hf(u.x, u.y, u.z);
-      let h = (n - 0.5) * 7 + (fd(u.x * 9, u.y * 9, u.z * 9, 3) - 0.5) * 2.6;
-      const pad = clamp((1 - u.y) * Rs * Rs / 2 / 90, 0, 1);   // flatten around the north-pole pad
-      h *= pad;
-      return Rs + h;
-    };
+    const relief = (u) => (hf(u.x, u.y, u.z) - 0.5) * 7 + (fd(u.x * 9, u.y * 9, u.z * 9, 3) - 0.5) * 2.6;
+    const padK = (u) => clamp((1 - u.y) * Rs * Rs / 2 / 90, 0, 1);   // flatten around the north-pole pad
+    this.height = (u) => Rs + relief(u) * padK(u);
     this.ground = (u) => Math.max(this.height(u), this.seaR);
+    // how high above the sea a spot is by its own relief, so the pad flattened into a hill
+    // still counts as hill (Earth's sand, palms and flowers go by this)
+    const shoreD = (rel, k) => Rs + Math.max(rel, rel * k) - this.seaR;
+    this.shoreD = (u) => shoreD(relief(u), padK(u));
+    const earth = b.type === 'earth' && this.seaR > 0;
 
     // terrain
     const geo = new THREE.IcosahedronGeometry(1, 44);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       tv.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
-      const h = this.height(tv);
+      const rel = relief(tv), k = padK(tv), h = Rs + rel * k;
       const n = hf(tv.x, tv.y, tv.z);
       surfaceColor(b, n, tv.x, c);
+      if (earth) shoreColor(c, shoreD(rel, k));     // sandy beaches, and paler shallows
       const shade = 0.72 + fd(tv.x * 20, tv.y * 20, tv.z * 20, 2) * 0.22;
       col.set([c.r * shade, c.g * shade, c.b * shade], i * 3);
       pos.setXYZ(i, tv.x * h, tv.y * h, tv.z * h);
@@ -148,7 +151,7 @@ export class SurfaceView {
     // decor: scattered rocks (and plants on living worlds)
     const r = rng(hashStr(b.id + ':decor'));
     const rockGeo = new THREE.DodecahedronGeometry(0.5);
-    const decor = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: pal[1], roughness: 0.9, flatShading: true }), 160);
+    const decor = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: earth ? '#8f8b84' : pal[1], roughness: 0.9, flatShading: true }), 160);
     const q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (let i = 0; i < 160; i++) {
       const u = randUnit(r);
@@ -160,8 +163,8 @@ export class SurfaceView {
       decor.setMatrixAt(i, tm);
     }
     scene.add(decor);
-    if (b.type === 'lush' || b.type === 'earth') {
-      const tree = new THREE.InstancedMesh(new THREE.ConeGeometry(0.7, 2.6, 7), new THREE.MeshStandardMaterial({ color: b.type === 'earth' ? '#2f7a3a' : '#2fb38a', roughness: 0.8, flatShading: true }), 120);
+    if (b.type === 'lush') {
+      const tree = new THREE.InstancedMesh(new THREE.ConeGeometry(0.7, 2.6, 7), new THREE.MeshStandardMaterial({ color: '#2fb38a', roughness: 0.8, flatShading: true }), 120);
       let k = 0;
       for (let i = 0; i < 400 && k < 120; i++) {
         const u = randUnit(r);
@@ -190,6 +193,8 @@ export class SurfaceView {
       }
       return dep;
     });
+    // home: palms, trees, flowers, rabbits and gulls (see earth.js)
+    this.life = earth ? new EarthLife(this, scene, this.deposits) : null;
 
     // ship on the pad
     this.shipU = new THREE.Vector3(0, 1, 0);
@@ -243,6 +248,7 @@ export class SurfaceView {
 
   leave() {
     if (!this.scene) return;
+    this.life = null;
     this.scene.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       if (o.material && o.material.map && !o.isSprite) o.material.map.dispose();
@@ -368,9 +374,10 @@ export class SurfaceView {
         this.reorth();
       }
     }
-    // jump (low gravity worlds are floaty)
+    // jump: the small worlds are floaty and you clear 2 m; at Earth's 1 g it's a little hop
+    const jumpH = this.look.jump ?? 2.0;
     const onGround = this.alt <= 0.001;
-    if (onGround && input.hit('Space') && !opts.frozen) this.vAlt = Math.sqrt(2 * g * 2.0);
+    if (onGround && input.hit('Space') && !opts.frozen) this.vAlt = Math.sqrt(2 * g * jumpH);
     this.vAlt -= g * dt;
     this.alt = Math.max(0, this.alt + this.vAlt * dt);
     if (this.alt === 0 && this.vAlt < 0) this.vAlt = 0;
@@ -387,7 +394,7 @@ export class SurfaceView {
     // the legs tuck (thighs up, shins back) and the arms lift; the bend eases out after
     // touchdown, which reads as a soft landing.
     const up = this.alt > 0.03;
-    const air = this.air = lerp(this.air, up ? 1 : 0, 1 - Math.exp(-dt * (up ? 9 : 6))), fly = 1 - air;
+    const air = this.air = lerp(this.air, up ? Math.min(1, jumpH) : 0, 1 - Math.exp(-dt * (up ? 9 : 6))), fly = 1 - air;
     const walk = moved > 0 && onGround ? 1 : 0;
     const sw = walk * Math.sin(this.walkT) * 0.6, cw = walk * Math.cos(this.walkT) * 0.9;
     A.legs[0].rotation.x = sw * fly - 0.85 * air; A.legs[1].rotation.x = -sw * fly - 0.35 * air;
@@ -415,6 +422,10 @@ export class SurfaceView {
     const day = this.look.dark ? 0 : clamp((this.pu.dot(this.sunDir) + 0.25) / 0.6, 0, 1);
     this.scene.fog.color.copy(this.fogDay).multiplyScalar(0.04 + 0.96 * day);
     A.lamp.intensity = (this.look.dark ? 30 : 0) + (1 - day) * 25;
+
+    // Earth sounds like home (birds, breeze, the sea); everywhere else keeps the drone
+    if (this.life) { this.life.update(dt, this.pu, this.pf); game.sfx.earth(true, this.life.seaNear, day); }
+    else game.sfx.earth(false);
 
     // spin the moving parts
     for (const o of this.buildings) for (const s of o.obj.userData.spin || []) s.rotation.y += dt * 1.5;

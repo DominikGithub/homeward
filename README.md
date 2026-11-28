@@ -21,7 +21,7 @@ There are three ways across:
 | ![A base on Mirr](docs/screenshots/base.png) **Build bases.** A hub, extractors that dig while you're away, and machines that unlock better recipes. | ![Flying in the Kael system](docs/screenshots/system.png) **Fly with real gravity.** Planets orbit their stars. The dashed path shows where you'll drift, and the NEXT marker shows how close you'll pass. |
 | ![Ship upgrades](docs/screenshots/ship.png) **Grow the ship.** Engines, tanks, hull, pantry, recycler, sky garden, radiation shield, deflector, sensors, gas scoop. Every module adds mass. | ![The star map and voyage planner](docs/screenshots/map.png) **The star map** shows both galaxies, and the voyage planner tells you whether this ship would survive the trip. |
 | ![A robot depot on a rogue world](docs/screenshots/depot.png) **Send robots ahead.** Probes fly to rogue worlds in the void and build depots that make fuel and rations. | ![Skimming a gas giant](docs/screenshots/scoop.png) **Skim gas giants** with a scoop for helium-3, the fuel of fusion. |
-| ![Crossing the Long Dark at 64x](docs/screenshots/void.png) **Cross the Long Dark.** Speed up time (up to 64×). Rocks on a collision course drop you out of warp, unless your deflector can handle them. | ![Home](docs/screenshots/home.png) **Land on Earth.** |
+| ![Crossing the Long Dark at 64x](docs/screenshots/void.png) **Cross the Long Dark.** Speed up time (up to 64×). Rocks on a collision course drop you out of warp, unless your deflector can handle them. | ![Walking on Earth](docs/screenshots/home.png) **Land on Earth.** Blue sky, sandy beaches and palms, and gravity strong enough that a jump is a small hop. |
 
 See **[GAME_DESIGN.md](GAME_DESIGN.md)** for the full design: resources, recipes, modules,
 physics, survival rules, and the numbers behind the three routes home.
@@ -143,6 +143,7 @@ reload, and landing on Earth. It fails on any page error.
 | `src/ship.js` | ship stats, mass, Δv (rocket equation), inventory |
 | `src/rocks.js` · `src/colony.js` | asteroids · bases, robot probes, depots |
 | `src/flightview.js` · `src/surface.js` | the 3D flight scene · the walkable planet |
+| `src/earth.js` | Earth's beaches, palms, woods, flowers and wildlife |
 | `src/map.js` · `src/ui.js` | star map and voyage planner · HUD and panels |
 | `src/models.js` · `src/textures.js` · `src/audio.js` | procedural models, textures, sound (no asset files) |
 

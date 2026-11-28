@@ -239,6 +239,7 @@ await until(() => (game.ship.cargo.helium3 || 0) > 0.5 || game.state !== 'flight
 check(await ev(() => (game.ship.cargo.helium3 || 0) > 0.5), 'scooped helium-3 in a gas giant\'s helium layer');
 // L hands the skimming to the scoop autopilot; the lifeline finds where you could refuel
 await tap('KeyL');
+await until(() => game.autopilot?.mode === 'scoop', null, 30000).catch(() => {});   // the next frame takes the key
 check(await ev(() => game.autopilot?.mode === 'scoop'), 'L starts the scoop autopilot');
 await until(() => game.state !== 'flight' || (game.autopilot?.where === 'in' && game.autopilot.safe), null, 60000);
 check(await ev(() => game.state === 'flight' && game.autopilot?.where === 'in' && game.autopilot.safe), 'the scoop autopilot circles in the helium layer');
@@ -299,6 +300,14 @@ await tap('KeyL');
 await until(() => game.state === 'won');
 await sleep(1500);
 await shot('27-won');
+await page.click('#btnKeep');
+await until(() => game.state === 'surface');
+check(await ev(() => game.landed === 'earth' && game.surface.look.gee === 1 && game.surface.life && game.surface.life.rabbits.some(b => !b.hidden)), 'Earth is 1 g, with palms, rabbits and gulls');
+await tap('Space');
+const hop = await ev(async () => { let m = 0; const f = game.frames; while (game.frames < f + 30) { m = Math.max(m, game.surface.alt); await new Promise(r => setTimeout(r, 15)); } return m; });
+check(hop > 0.05 && hop < 0.4, `a jump on Earth is only a little hop (${hop.toFixed(2)})`);
+await sleep(1500);
+await shot('28-earth');
 
 console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : 'no page errors');
 await browser.close();

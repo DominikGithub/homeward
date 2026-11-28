@@ -19,18 +19,21 @@ export const PALETTES = {
   stone: ['#33302d', '#7a6e63', '#cdbfb1'],
 };
 
-// look of each planet type: texture style, palette, atmosphere, surface sky + sea, walking gravity
+// look of each planet type: texture style, palette, atmosphere, surface sky + sea, and walking:
+// g sets how quickly a jump rises and falls, jump how high it goes (2 m unless set), and gee
+// is the gravity the HUD shows, in Earth gravities. The small worlds are floaty; Earth is 1 g,
+// where a jump is only a little hop.
 export const LOOK = {
-  ice:      { tex: 'ice',   pal: 'ice',    atmo: '#9fdcff', sky: ['#3f74b8', '#a9cdec'], g: 7 },
-  desert:   { tex: 'rock',  pal: 'sand',   atmo: '#ffd9a0', sky: ['#9a6a40', '#e0b88a'], g: 9 },
-  lush:     { tex: 'lush',  pal: 'mint',   atmo: '#7dffd0', sky: ['#2a7cb0', '#9fd4ee'], sea: '#1d5f8a', g: 9 },
-  volcanic: { tex: 'lava',  pal: 'lava',   atmo: '#ff6a3a', sky: ['#2a0e0b', '#8f3a1e'], sea: '#ff5a1a', glowSea: true, g: 10 },
-  crystal:  { tex: 'rock',  pal: 'violet', atmo: '#cdb0ff', sky: ['#22184a', '#8f78d8'], g: 8 },
-  rock:     { tex: 'rock',  pal: 'stone',  atmo: null,      sky: ['#0c0e14', '#3a4052'], g: 9 },
-  moon:     { tex: 'moon',  pal: 'moon',   atmo: null,      sky: ['#020308', '#0d0f17'], g: 4 },
-  rogue:    { tex: 'ice',   pal: 'storm',  atmo: '#4a6bc0', sky: ['#010207', '#070b1c'], g: 8, dark: true },
+  ice:      { tex: 'ice',   pal: 'ice',    atmo: '#9fdcff', sky: ['#3f74b8', '#a9cdec'], g: 7, gee: 0.25 },
+  desert:   { tex: 'rock',  pal: 'sand',   atmo: '#ffd9a0', sky: ['#9a6a40', '#e0b88a'], g: 9, gee: 0.3 },
+  lush:     { tex: 'lush',  pal: 'mint',   atmo: '#7dffd0', sky: ['#2a7cb0', '#9fd4ee'], sea: '#1d5f8a', g: 9, gee: 0.3 },
+  volcanic: { tex: 'lava',  pal: 'lava',   atmo: '#ff6a3a', sky: ['#2a0e0b', '#8f3a1e'], sea: '#ff5a1a', glowSea: true, g: 10, gee: 0.35 },
+  crystal:  { tex: 'rock',  pal: 'violet', atmo: '#cdb0ff', sky: ['#22184a', '#8f78d8'], g: 8, gee: 0.28 },
+  rock:     { tex: 'rock',  pal: 'stone',  atmo: null,      sky: ['#0c0e14', '#3a4052'], g: 9, gee: 0.3 },
+  moon:     { tex: 'moon',  pal: 'moon',   atmo: null,      sky: ['#020308', '#0d0f17'], g: 4, gee: 0.15 },
+  rogue:    { tex: 'ice',   pal: 'storm',  atmo: '#4a6bc0', sky: ['#010207', '#070b1c'], g: 8, gee: 0.28, dark: true },
   giant:    { tex: 'giant', pal: 'amber',  atmo: '#ffd9a0' },
-  earth:    { tex: 'earth', pal: 'mint',   atmo: '#7fc4ff', sky: ['#2a6fc8', '#a6d2fa'], sea: '#1b5fa8', g: 9.8 },
+  earth:    { tex: 'earth', pal: 'mint',   atmo: '#7fc4ff', sky: ['#2a6fc8', '#a6d2fa'], sea: '#1b5fa8', g: 9.8, gee: 1, jump: 0.25 },
 };
 
 export function lookOf(b) {
@@ -78,7 +81,7 @@ export function surfaceColor(b, h, lat, out) {
     const t = (h - sea) / (1 - sea);
     if (L.tex === 'earth') {
       if (Math.abs(lat) > 0.82 || t > 0.62) return out.set('#f2f6fa');
-      out.set('#3f8a3a').lerp(tmp.set('#a58e5a'), Math.min(1, t * 1.6));
+      out.set('#3f8a3a').lerp(tmp.set('#a58e5a'), Math.max(0, Math.min(1, (t - 0.16) * 2.2)));   // green lowlands, brown hills
       return out;
     }
     return ramp(P, 0.25 + t * 0.75, out);
@@ -93,6 +96,14 @@ export function surfaceColor(b, h, lat, out) {
     return ramp(P, Math.min(1, 0.55 + 0.45 * h - (ridge > 0.93 ? 0.4 : 0)), out);
   }
   return ramp(P, Math.max(0, Math.min(1, h * 1.25 - 0.1)), out);
+}
+
+// Earth's coast, by height above the sea d (surface units): sand on the beach, and wet
+// sand under the shallows, which tints the water there paler
+const SAND = new THREE.Color('#e8d394'), WET = new THREE.Color('#d6c182'), SHALLOW = new THREE.Color('#3a9cc4');
+export function shoreColor(out, d) {
+  if (d < 0) return out.lerp(WET, Math.max(0, 1 + d / 1.8) * 0.9);
+  return out.lerp(SAND, Math.max(0, Math.min(1, 1 - (d - 0.35) / 0.55)));
 }
 
 export function planetTexture(b) {
@@ -129,6 +140,12 @@ export function planetTexture(b) {
         const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
         const h = hf(x, y, z);
         surfaceColor(b, h, y, col);
+        if (L.tex === 'earth') {
+          // seen from space: a sandy rim on every coast and paler shallows off it
+          const d = (h - seaLevel(b)) * 7;
+          if (d >= 0) col.lerp(SAND, Math.max(0, Math.min(1, 1 - (d - 0.1) / 0.35)) * 0.85);
+          else col.lerp(SHALLOW, Math.max(0, 1 + d / 0.7) * 0.55);
+        }
         if (cloud) {
           const c = cloud(x * 3, y * 6, z * 3, 4);
           if (c > 0.55) col.lerp(tmp.set('#ffffff'), Math.min(0.85, (c - 0.55) * 4));

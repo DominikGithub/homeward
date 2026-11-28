@@ -1002,6 +1002,7 @@ class Game {
     this.sfx.engine(this.burning ? 1 : 0, st.flame);
     this.sfx.borrow(!!borrowB);
     this.sfx.ambience(this.env.isVoid ? 'void' : this.env.belt ? 'belt' : 'space');
+    this.sfx.earth(false);
 
     // HUD
     const ui = this.ui;
@@ -1151,8 +1152,8 @@ class Game {
     ui.navPanel(null);
     ui.prompt(prompt);
     const base = this.colony.base(this.landed);
-    const g = sv.look.g;
-    ui.readout(`gravity <b>${g}</b> · ${base ? `base · <b>${base.buildings.length}</b> buildings` : 'no base here'}${this.env.deep ? ' · <span class="amb">deep space: rations drain</span>' : ''}`);
+    const g = sv.look.gee;
+    ui.readout(`gravity <b>${g} g</b> · ${base ? `base · <b>${base.buildings.length}</b> buildings` : 'no base here'}${this.env.deep ? ' · <span class="amb">deep space: rations drain</span>' : ''}`);
     if (s.rations <= 0 && this.env.deep) ui.alert('STARVING', 'red');
     else ui.alert('');
     this.sfx.engine(0); this.sfx.borrow(false);
