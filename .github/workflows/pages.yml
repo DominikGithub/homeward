@@ -1,0 +1,54 @@
+# # Builds the game and publishes it to GitHub Pages on every push to main.
+# name: Deploy to GitHub Pages
+
+# on:
+#   push:
+#     branches: [main]
+#   workflow_dispatch:
+
+# permissions:
+#   contents: read
+#   pages: write
+#   id-token: write
+
+# concurrency:
+#   group: pages
+#   cancel-in-progress: true
+
+# jobs:
+#   deploy:
+#     runs-on: ubuntu-latest
+#     environment:
+#       name: github-pages
+#       url: ${{ steps.deploy.outputs.page_url }}
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - uses: actions/setup-node@v4
+#         with:
+#           node-version: 22
+#           cache: npm
+
+#       - run: npm ci
+
+#       - name: Balance and regression checks
+#         run: npm run check
+
+#       - name: Build dist/homeward.html
+#         run: npm run build
+#         env:
+#           SRC_URL: ${{ secrets.SRC_URL }}
+#           WEBSITE_ID: ${{ secrets.WEBSITE_ID }}
+
+#       - name: Prepare the site
+#         run: |
+#           mkdir -p _site
+#           cp dist/homeward.html _site/index.html
+#           touch _site/.nojekyll
+
+#       - uses: actions/upload-pages-artifact@v3
+#         with:
+#           path: _site
+
+#       - id: deploy
+#         uses: actions/deploy-pages@v4

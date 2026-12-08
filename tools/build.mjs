@@ -16,6 +16,19 @@ const res = await build({
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = await readFile(new URL('web/style.css', root), 'utf8');
 let html = await readFile(new URL('web/index.html', root), 'utf8');
+
+// const { SRC_URL, WEBSITE_ID } = process.env;
+// if (SRC_URL && WEBSITE_ID) {
+//   const attr = (s) => s.trim().replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+//   if (!/^https:\/\//i.test(SRC_URL.trim())) {
+//     // browsers block an http:// script on an https:// page (GitHub Pages)
+//     console.warn('::warning::SRC_URL is not https://, so browsers will block on an https page');
+//   }
+//   html = html.replace('</head>', () =>
+//     `  <script defer src="${attr(SRC_URL)}" data-website-id="${attr(WEBSITE_ID)}"></script>\n</head>`);
+//   console.log('visitor tracker added');
+// }
+
 html = html
   .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`)
   .replace('<script type="module" src="bundle.js"></script>', () => `<script>\n${js}</script>`);

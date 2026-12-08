@@ -37,7 +37,7 @@ Or run it in Docker, which serves the game at <http://localhost:8000>:
 
 ```bash
 docker build -t homeward .
-docker run --rm -p 8000:8000 homeward
+docker run --rm -p 8084:8000 homeward
 ```
 
 Or use the dev server while developing:
