@@ -8,7 +8,7 @@ assists. Land on worlds and walk around them, mine them, build bases, and keep u
 your ship until it can cross **the Long Dark**, the empty gap between the two galaxies, to Earth.
 
 There are three ways across:
-- a **fast** ship (fusion or lattice drive) that crosses in weeks
+- a **fast** ship (fusion or lattice drive) that crosses in months instead of years
 - a **slow ark** that feeds itself and hops between rogue worlds, where your **robot
   probes** have already built fuel depots
 - something in between
@@ -17,7 +17,7 @@ There are three ways across:
 
 | | |
 |---|---|
-| ![Walking on Mirr](docs/screenshots/surface.png) **Walk on every world.** Each planet is a small round globe. Hold E to mine deposits. | ![The craft panel](docs/screenshots/craft.png) **Craft** fuel, plates, circuits, rations, fuel rods and lattice from what you mine. Each recipe says where its output goes and, if you can't make it yet, why. |
+| ![Walking on Mirr](docs/screenshots/surface.png) **Walk on every world.** Each planet is a small round globe. Hold E to mine deposits; every new game scatters them anew. | ![The craft panel](docs/screenshots/craft.png) **Craft** fuel, plates, circuits, rations, fuel rods and lattice from what you mine. Each recipe says where its output goes and, if you can't make it yet, why. |
 | ![A base on Mirr](docs/screenshots/base.png) **Build bases.** A hub, extractors that dig while you're away, and machines that unlock better recipes. | ![Flying in the Kael system](docs/screenshots/system.png) **Fly with real gravity.** Planets orbit their stars. The dashed path shows where you'll drift, and the NEXT marker shows how close you'll pass. |
 | ![Ship upgrades](docs/screenshots/ship.png) **Grow the ship.** Engines, tanks, hull, pantry, recycler, sky garden, radiation shield, deflector, sensors, gas scoop. Every module adds mass. | ![The star map and voyage planner](docs/screenshots/map.png) **The star map** shows both galaxies, and the voyage planner tells you whether this ship would survive the trip. |
 | ![A robot depot on a rogue world](docs/screenshots/depot.png) **Send robots ahead.** Probes fly to rogue worlds in the void and build depots that make fuel and rations. | ![Skimming a gas giant](docs/screenshots/scoop.png) **Skim gas giants** with a scoop for helium-3, the fuel of fusion. |
@@ -81,7 +81,7 @@ Keyboard and mouse. Press **H** in game for help.
 | **I** | storage: what's in your fuel tank, pantry, hold, and each base and depot |
 | **Esc** / **P** | pause (also: a salvage tow if you're stranded without fuel) |
 
-Sound: browsers only allow audio after a click. Click the ♪ pill once.
+Sound is off until you turn it on with the ♪ button on the title screen or in the pause menu (Esc).
 
 ## Where your things are
 
@@ -124,7 +124,9 @@ recipes on their **whole world**: press C anywhere there, no need to stand next 
 
 ```bash
 npm run check          # data + balance: the starter ship must NOT reach Earth;
-                       # the sprinter, the runner and the ark must
+                       # the sprinter, the runner and the ark must; no ship built
+                       # without uranium, helium-3 or crystal may cross directly;
+                       # random deposits always leave one next to the start
 npm i --no-save puppeteer-core
 npm run build && CHROME=/path/to/chrome node tools/smoke.mjs shots/   # plays the whole loop
 ```
@@ -132,19 +134,3 @@ npm run build && CHROME=/path/to/chrome node tools/smoke.mjs shots/   # plays th
 The smoke test plays through the real UI and keyboard: mining, crafting, base, extractor,
 launch, landing, upgrades, a robot depot, gas scooping, a void crossing at 64×, death and
 reload, and landing on Earth. It fails on any page error.
-
-## Project layout
-
-| | |
-|---|---|
-| `src/config.js` | every tuning number: resources, recipes, buildings, modules, physics, survival |
-| `src/universe.js` | galaxies, star systems, rogue worlds, orbits, gravity, environment |
-| `src/sim.js` | flight physics, trajectory prediction, landing, threats |
-| `src/ship.js` | ship stats, mass, Δv (rocket equation), inventory |
-| `src/rocks.js` · `src/colony.js` | asteroids · bases, robot probes, depots |
-| `src/flightview.js` · `src/surface.js` | the 3D flight scene · the walkable planet |
-| `src/earth.js` | Earth's beaches, palms, woods, flowers and wildlife |
-| `src/map.js` · `src/ui.js` | star map and voyage planner · HUD and panels |
-| `src/models.js` · `src/textures.js` · `src/audio.js` | procedural models, textures, sound (no asset files) |
-
-Built with three.js and esbuild. Same look and stack as Borrowed Gravity.

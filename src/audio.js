@@ -1,6 +1,16 @@
 // Tiny WebAudio synth: every sound is generated, no asset files (same approach as Borrowed Gravity).
+// Sound starts off: only the player's sound button turns it on (setOn), and it can turn it off again.
 export class Sfx {
-  constructor() { this.ctx = null; this.muted = false; }
+  constructor() { this.ctx = null; this.on = false; this.amb = 'space'; }
+
+  setOn(on) {
+    this.on = on;
+    if (on) this.init();
+    else if (this.ctx) this.ctx.suspend();
+  }
+
+  // the deep-space drone plays only in flight; on a planet's surface it's silent
+  droneLevel(kind) { return kind === 'surface' ? 0 : 0.05; }
 
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -21,7 +31,7 @@ export class Sfx {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
     // ambient drone: changes colour between star systems and the void
-    this.drone = ctx.createGain(); this.drone.gain.value = 0.05;
+    this.drone = ctx.createGain(); this.drone.gain.value = this.droneLevel(this.amb);
     this.droneF = ctx.createBiquadFilter(); this.droneF.type = 'lowpass'; this.droneF.frequency.value = 420;
     this.droneOsc = [55, 82.4, 110.3].map((f, i) => {
       const o = ctx.createOscillator();
@@ -78,14 +88,18 @@ export class Sfx {
   }
   borrow(on) { if (!this.ctx || this.same('hum', on)) return; this.set(this.humG.gain, on ? 0.07 : 0, 0.08); }
   mining(on) { if (!this.ctx || this.same('mine', on)) return; this.set(this.mineG.gain, on ? 0.04 : 0, 0.03); }
+  // kind: 'space', 'void' or 'belt' in flight, 'surface' on a planet
   ambience(kind) {
+    this.amb = kind;
     if (!this.ctx || this.same('amb', kind)) return;
-    const base = kind === 'void' ? 41.2 : kind === 'belt' ? 46.2 : kind === 'surface' ? 65.4 : 55;
+    this.set(this.drone.gain, this.droneLevel(kind), kind === 'surface' ? 0.4 : 1.0);
+    if (kind === 'surface') return;
+    const base = kind === 'void' ? 41.2 : kind === 'belt' ? 46.2 : 55;
     [1, 1.498, 2.004].forEach((m, i) => this.set(this.droneOsc[i].frequency, base * m, 1.5));
     this.set(this.droneF.frequency, kind === 'void' ? 260 : 420, 1.5);
   }
 
-  // ---- Earth: the drone fades out and you hear home instead: a breeze in gusts, the sea
+  // ---- Earth: you hear home instead of the drone: a breeze in gusts, the sea
   // (a hush, plus waves that swell, break and wash out) louder the nearer the water is, and
   // birds singing by day, with gulls crying near the shore. Built the first time you walk on
   // Earth; earth(on, sea 0..1, day 0..1) runs every surface frame.
@@ -121,10 +135,7 @@ export class Sfx {
   earth(on, sea = 0, day = 1) {
     if (!this.ctx) return;
     if (!this.earthG) { if (!on) return; this.makeEarth(); }
-    if (!this.same('earth', on)) {
-      this.set(this.earthG.gain, on ? 1 : 0, 1.0);
-      this.set(this.drone.gain, on ? 0 : 0.05, 1.0);
-    }
+    if (!this.same('earth', on)) this.set(this.earthG.gain, on ? 1 : 0, 1.0);
     if (!on) return;
     const t = this.ctx.currentTime, s = Math.round(sea * 20) / 20;
     if (!this.same('sea', s)) this.set(this.surfG.gain, s * 0.5, 0.6);
@@ -203,7 +214,7 @@ export class Sfx {
   }
 
   tone(freq, dur = 0.2, type = 'sine', vol = 0.15, slide = 0, verb = true) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || !this.on) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -217,7 +228,7 @@ export class Sfx {
   }
 
   noise(dur = 0.4, freq = 800, vol = 0.3, q = 0.8) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.on) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const s = ctx.createBufferSource(); s.buffer = this.noiseBuf;
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.Q.value = q;

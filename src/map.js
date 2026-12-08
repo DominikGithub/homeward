@@ -1,24 +1,60 @@
 // The star map (M): a 2D view of everything, from one planet up to both galaxies.
 // Click a world to set it as your waypoint, send a robot probe there, or read the
 // voyage planner (can this ship survive the trip?).
-import { GALAXIES, SYSTEMS, FIELDS, BODY, bodyPos, envAt, spiralPoints } from './universe.js';
-import { deltaV } from './ship.js';
+import { GALAXIES, SYSTEMS, FIELDS, BODY, bodyPos, bodyVel, envAt, spiralPoints } from './universe.js';
+import { deltaV, mass } from './ship.js';
+import { launchDv, landExtra } from './nav.js';
 import { LIFE, RES, DEPOT } from './config.js';
 import { rng, clamp, fmtNum, fmtDays } from './util.js';
 
 const P = [0, 0];
 const TYPE_NAME = { ice: 'ice world', desert: 'desert world', lush: 'living world', volcanic: 'volcanic world', crystal: 'crystal world', rock: 'rock world', moon: 'moon', rogue: 'rogue world', giant: 'gas giant', earth: 'home' };
 
-// Can you make it? Straight-line estimate: burn half your Δv now, keep half to brake.
-export function plan(game, tx, tz) {
+// speed² it takes to climb out of the star well at (x, z) (0 outside a star system)
+function starWell(x, z) {
+  const e = envAt(x, z);
+  if (!e.sys || e.sys.rogue) return 0;
+  const S = e.sys.star, Q = bodyPos(S, 0, [0, 0]);
+  return 2 * S.GM / Math.max(S.R, Math.hypot(x - Q[0], z - Q[1]));
+}
+const PV = [0, 0];
+
+// Can you make it? A straight-line estimate that pays for the whole trip, so the planner
+// never promises more than the ship can fly: launch (if you are landed), climb out of the
+// star's well and speed up, cruise, brake into the target's star well and its ring, and the
+// powered landing (target = the landable world you fly to, else null). The days spent
+// speeding up and braking at the engine's real thrust are added to the trip.
+export function plan(game, tx, tz, target = null) {
   const s = game.ship, st = game.st;
+  const from = game.state === 'surface' && game.landed ? BODY[game.landed] : null;
+  let vx = s.vx, vz = s.vz;
+  if (from) { bodyVel(from, game.t || 0, PV); vx = PV[0]; vz = PV[1]; }
   const D = Math.hypot(tx - s.x, tz - s.z);
   const ux = (tx - s.x) / (D || 1), uz = (tz - s.z) / (D || 1);
   const dv = deltaV(s, st);
-  const v0 = Math.max(0, s.vx * ux + s.vz * uz);
-  const canBrake = dv >= v0;
-  const cruise = Math.max(1, canBrake ? (dv + v0) / 2 : v0);
-  const eta = D / cruise;
+  const up = from ? launchDv(from) : 0;
+  const down = target && target.landable ? Math.sqrt(2 * target.GM / target.ring) + landExtra(target) : 0;
+  const avail = dv - up - down;
+  const w1 = starWell(s.x, s.z), w2 = starWell(tx, tz);
+  // the burn out: from your velocity now to a cruise c that survives the climb out of the well
+  const depart = (c) => { const a = Math.sqrt(c * c + w1); return Math.hypot(a * ux - vx, a * uz - vz); };
+  const arrive = (c) => Math.sqrt(c * c + w2);
+  const need = (c) => depart(c) + arrive(c);
+  // fastest cruise the fuel allows; from cMin on, need() only grows with c
+  const v0 = Math.max(0, vx * ux + vz * uz);
+  const cMin = Math.sqrt(Math.max(0, v0 * v0 - w1));
+  const canBrake = need(cMin) <= avail;
+  let cruise = Math.max(1, v0), burnDays = 0;
+  if (canBrake) {
+    let lo = cMin, hi = avail + Math.hypot(vx, vz) + 1;
+    for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (need(m) <= avail) lo = m; else hi = m; }
+    cruise = Math.max(1, lo);
+    // at constant thrust the engine burns thrust/ve tonnes a day; speeding up and braking
+    // each cover about half the distance a cruise would in that time
+    const m0 = mass(s, st) * Math.exp(-up / st.ve), m1 = m0 * Math.exp(-need(cruise) / st.ve);
+    burnDays = (m0 - m1) * st.ve / st.thrust;
+  }
+  const eta = D / cruise + burnDays / 2;
   const N = 80, seg = eta / N;
   let rations = s.rations, dose = s.dose, deepDays = 0, voidPath = false, minR = rations;
   for (let i = 0; i < N; i++) {
@@ -32,8 +68,10 @@ export function plan(game, tx, tz) {
     if (e.isVoid || e.belt) voidPath = true;
   }
   const warn = st.sensor / cruise;
-  return { D, dv, cruise, eta, canBrake, rationsEnd: minR, doseEnd: dose, deepDays, voidPath, warn,
-    okFood: minR > 0, okRad: dose < 100, okRocks: !voidPath || st.deflPool > 0 || warn >= 3 || cruise < 160 };
+  const okFood = minR > 0, okRad = dose < 100, okFuel = canBrake;
+  const okRocks = !voidPath || st.deflPool > 0 || warn >= 3 || cruise < 160;
+  return { D, dv, up, down, cruise, eta, burnDays, canBrake, rationsEnd: minR, doseEnd: dose, deepDays, voidPath, warn,
+    okFood, okRad, okRocks, okFuel, ok: okFood && okRad && okRocks && okFuel };
 }
 
 export class StarMap {
@@ -145,7 +183,7 @@ export class StarMap {
     this.card.hidden = false;
     bodyPos(b, g.t, P);
     const target = b.kind === 'star' ? b.sys.star : b;
-    const pl = plan(g, P[0], P[1]);
+    const pl = plan(g, P[0], P[1], b.landable ? b : null);
     const res = b.res ? Object.keys(b.res).map(k => `<span class="chip"><i style="background:${RES[k].color}"></i>${RES[k].name}</span>`).join('') : '';
     const gas = b.gas ? `<span class="chip"><i style="background:${RES[b.gas].color}"></i>${RES[b.gas].name} (scoop)</span>` : '';
     const base = g.colony.base(b.id);
@@ -171,13 +209,13 @@ export class StarMap {
       <div class="planner">
         <div class="kicker">Voyage planner</div>
         <div class="pl-row"><span>Distance</span><b>${fmtNum(pl.D)}</b></div>
-        <div class="pl-row"><span>Cruise (half Δv now, half to brake)</span><b>${fmtNum(pl.cruise)}/day</b></div>
+        <div class="pl-row"><span>Cruise (keeps fuel to brake${b.landable ? ' and land' : ''})</span><b>${fmtNum(pl.cruise)}/day</b></div>
         <div class="pl-row"><span>Travel time</span><b>${fmtDays(pl.eta)}</b></div>
+        <div class="pl-row"><span>${ok(pl.okFuel)} Fuel to brake${b.landable ? ' and land' : ''}</span><b>${pl.okFuel ? 'kept' : 'not enough'}</b></div>
         <div class="pl-row"><span>${ok(pl.okFood)} Rations at the end</span><b>${pl.okFood ? Math.floor(pl.rationsEnd) : 'run out'}</b></div>
         <div class="pl-row"><span>${ok(pl.okRad)} Radiation dose on arrival</span><b>${Math.round(pl.doseEnd)}%</b></div>
         ${pl.voidPath ? `<div class="pl-row"><span>${ok(pl.okRocks)} Rock warning time</span><b>${g.st.deflPool ? 'deflector' : `${pl.warn.toFixed(1)} days`}</b></div>` : ''}
-        ${!pl.canBrake ? '<div class="pl-row bad">Too fast to brake with the fuel you have.</div>' : ''}
-        <div class="pl-verdict ${pl.okFood && pl.okRad && pl.okRocks ? 'good' : 'bad'}">${pl.okFood && pl.okRad && pl.okRocks ? 'This ship can make it.' : verdict(pl)}</div>
+        <div class="pl-verdict ${pl.ok ? 'good' : 'bad'}">${pl.ok ? 'This ship can make it.' : verdict(pl)}</div>
       </div>`}
       <div class="mc-btns">
         <button class="btn" data-act="waypoint">${isWp ? 'Clear waypoint' : 'Set waypoint'}</button>
@@ -369,6 +407,7 @@ export class StarMap {
 
 function verdict(pl) {
   const r = [];
+  if (!pl.okFuel) r.push(`the fuel can't brake${pl.down ? ' and land' : ''} at the end`);
   if (!pl.okFood) r.push('you run out of rations');
   if (!pl.okRad) r.push('the radiation kills you');
   if (!pl.okRocks) r.push('you are too fast to dodge rocks');

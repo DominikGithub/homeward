@@ -55,13 +55,13 @@ export const MODULES = {
     { name: 'Chem thruster',    thrust: 150, ve: 330,  mass: 2, flame: 'chem',    info: 'thrust 150 · exhaust 330' },
     { name: 'Chem thruster II', thrust: 260, ve: 420,  mass: 3, flame: 'chem',    info: 'thrust 260 · exhaust 420', cost: { plates: 6, circuits: 2 } },
     { name: 'Fusion drive',     thrust: 420, ve: 1500, mass: 6, flame: 'fusion',  info: 'exhaust 1500: about 4× the range per tank', cost: { plates: 12, circuits: 8, rods: 4, helium3: 10 } },
-    { name: 'Lattice drive',    thrust: 760, ve: 5200, mass: 7, flame: 'lattice', info: 'exhaust 5200: crosses the Long Dark in weeks', cost: { plates: 14, circuits: 12, rods: 6, lattice: 8, helium3: 10 } },
+    { name: 'Lattice drive',    thrust: 760, ve: 5200, mass: 7, flame: 'lattice', info: 'exhaust 5200: crosses the Long Dark in months, not years', cost: { plates: 14, circuits: 12, rods: 6, lattice: 8, helium3: 10 } },
   ] },
   tank: { name: 'Fuel tank', levels: [
     { name: 'Tank',     cap: 100, mass: 1, info: 'holds 100 fuel' },
     { name: 'Tank II',  cap: 200, mass: 2, info: 'holds 200 fuel', cost: { plates: 5 } },
     { name: 'Tank III', cap: 350, mass: 3, info: 'holds 350 fuel', cost: { plates: 10, circuits: 1 } },
-    { name: 'Tank IV',  cap: 550, mass: 4, info: 'holds 550 fuel', cost: { plates: 16, circuits: 3 } },
+    { name: 'Tank IV',  cap: 550, mass: 4, info: 'holds 550 fuel', cost: { plates: 16, circuits: 3, rods: 2 } },   // rods (here and in Laminate): no ship from common materials crosses the Long Dark directly
   ] },
   cargo: { name: 'Cargo hold', levels: [
     { name: 'Hold',     cap: 40,  mass: 0, info: '40 units of cargo' },
@@ -94,7 +94,7 @@ export const MODULES = {
   rad: { name: 'Radiation shield', levels: [
     { name: 'None',            block: 0,    mass: 0, info: 'no shielding' },
     { name: 'Water jacket',    block: 0.3,  mass: 4, info: 'blocks 30% of radiation', cost: { ice: 20, plates: 3 } },
-    { name: 'Laminate',        block: 0.55, mass: 6, info: 'blocks 55% of radiation', cost: { plates: 10, circuits: 4 } },
+    { name: 'Laminate',        block: 0.55, mass: 6, info: 'blocks 55% of radiation', cost: { plates: 10, circuits: 4, rods: 2 } },   // rods: see Tank IV
     { name: 'Magnetic shield', block: 0.8,  mass: 6, info: 'blocks 80% of radiation', cost: { lattice: 4, circuits: 6, rods: 2 } },
   ] },
   deflector: { name: 'Deflector', levels: [

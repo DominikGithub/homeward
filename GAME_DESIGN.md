@@ -7,7 +7,8 @@ get home you must make the ship **better**, and that takes many different materi
 from many different worlds. The gap between the galaxies (the **Long Dark**) is too long,
 too empty and too radioactive for the ship you start with. How you beat it is your choice:
 
-- **Go fast**: a fusion or lattice drive crosses in weeks. It needs rare materials
+- **Go fast**: a lattice drive crosses in about five months, a fusion drive in about ten.
+  It needs rare materials
   (uranium, helium-3, crystal), and at that speed a pebble is a bomb, so you need radar or
   a deflector.
 - **Go big and slow**: an ark that feeds itself (recycler + sky garden) and is shielded
@@ -24,12 +25,14 @@ The design takes its look and its gravity idea from Borrowed Gravity: Shift stil
 1. **Fly anywhere, with real gravity.** Planets orbit their stars on circular orbits, so a
    flyby can steal real speed (a true gravity assist). The predicted path is always on screen.
 2. **Every world is a place.** Landing puts you on a small round planet you can walk around,
-   with deposits to mine and room for a base.
+   with deposits to mine and room for a base. Every new game scatters the deposits anew.
 3. **Bigger is slower.** Every module has mass. The rocket equation decides how much speed
    a tank of fuel buys. A huge ship needs a better engine or more stops.
 4. **The planner never lies.** The star map's voyage planner shows, for the ship you have
-   now, whether you'd make it: rations, radiation dose, rock warning time. "Not yet" is the
-   hint about what to build next.
+   now, whether you'd make it: fuel to brake and land, rations, radiation dose, rock warning
+   time. It pays for the whole trip (launch, climbing out of the star's well, braking, landing,
+   and the days spent speeding up), so a "yes" is a trip the ship can really fly. "Not yet" is
+   the hint about what to build next.
 5. **Boring stretches are optional.** Time warp (up to 64×) exists for the long empty
    crossings. It drops back to 1× by itself when something needs you.
 
@@ -48,18 +51,18 @@ The design takes its look and its gravity idea from Borrowed Gravity: Shift stil
  Andara (start, radius 9.8k)          The Long Dark (~100k)                 Milky Way (radius 31k)
  ┌─────────────────────┐   rim belt                                rim belt  ┌───────────────
  │ Kael ★ (start)      │   ░░░    Wanderer ●   Shoal ∴   Hollow ●   Ember ●   ░░░   Sol ★ Earth
- │ Serrat ★  Ilun ★    │   ░░░                                    Cinder ∴   ░░░
+ │ Serrat ★  Ilun ★    │   ░░░                                    Cinder ∴    ░░░
  │        Lastlight ★ ─┼───────────────────────────────────────────────────────────▶
  └─────────────────────┘
 ```
 
 | System | Worlds (resources) |
 |---|---|
-| **Kael** (yellow, start) | Mirr: ice world (ice, iron, silicon), the crash site · Tovan: desert (silicon, iron) · Ossa: living world (carbon, ice) · Brann: gas giant with rings (helium-3) · Kesh: Brann's moon (ice, iron, **uranium**) · asteroid belt (iron, silicon, ice) |
-| **Serrat** (red dwarf) | Cinder: volcanic (**uranium**, iron) · Ashar: red desert (silicon, iron, ice) · Velm: gas giant (helium-3) |
-| **Ilun** (blue, extra radiation) | Vitra: crystal world (**crystal**, silicon) · Hesk: ice giant (helium-3) · Nim: icy moon (ice, crystal) · belt with crystal rocks |
-| **Lastlight** (orange, at the rim) | Harbor: living world with everything common · Thule: rock (iron, uranium) |
-| **The Long Dark** | rogue worlds **Wanderer**, **Hollow** and **Ember**, each with only a few deposits · rock fields **The Shoal** and **Cinder Drift** · random loose rocks |
+| **Kael** (yellow, start) | Mirr: ice world (ice, iron, silicon), the crash site · Tovan: desert (silicon, iron, ice) · Ossa: living world (carbon, ice, iron) · Brann: gas giant with rings (helium-3) · Kesh: Brann's moon (ice, iron, **uranium**) · asteroid belt (iron, silicon, ice) |
+| **Serrat** (red dwarf) | Cinder: volcanic (**uranium**, iron, silicon) · Ashar: red desert (silicon, iron, ice) · Velm: gas giant (helium-3) |
+| **Ilun** (blue, extra radiation) | Vitra: crystal world (**crystal**, silicon, iron) · Hesk: ice giant (helium-3) · Nim: icy moon (ice, **crystal**, iron) · belt with crystal rocks |
+| **Lastlight** (orange, at the rim) | Harbor: living world with everything common (ice, carbon, iron, silicon) · Thule: rock (iron, **uranium**, silicon, ice) |
+| **The Long Dark** | rogue worlds **Wanderer** (ice, iron, carbon), **Hollow** (ice, silicon, uranium) and **Ember** (ice, carbon, iron), each with only a few deposits · rock fields **The Shoal** and **Cinder Drift** · random loose rocks |
 | **Sol** (Milky Way) | **Earth** (land here to win; it should feel like home: sandy beaches with palms leaning out to sea, leafy woods and snowy pines, flowers, and as an easter egg rabbits that bolt when you come close and gulls circling overhead; instead of the space drone you hear a breeze, birdsong by day, and the sea, louder the nearer the water) · Moon · Mars · Jupiter |
 
 Every raw resource can be found in Andara (the balance check enforces this).
@@ -67,6 +70,12 @@ Every raw resource can be found in Andara (the balance check enforces this).
 ## Resources and crafting
 
 Raw: **ice, iron, silicon, carbon, uranium, helium-3 (scoop only), crystal**.
+
+**Deposits.** Every new game rolls its own layout: how many units each deposit holds and where
+it lies differ from game to game (the seed is saved with the game). Every world keeps 2–3
+deposits of its most common resources next to the landing pad, one of them a few steps (5–9 m)
+from where you step out of the ship; on Mirr that one is ice. `npm run check` tests this for 200
+seeds on every world. Seed 0 is the old fixed layout, which the RL bridge and older saves use.
 
 | Recipe | In | Out | Where |
 |---|---|---|---|
@@ -94,7 +103,7 @@ first, so the hold stays free). A machine unlocks its recipes on its whole world
 | Fuel tank (ship) | fuel | Crafted fuel goes straight in. Never in the hold, never at a base. |
 | Pantry (ship) | rations | Crafted rations go straight in. |
 | Hold (ship) | materials and parts | Limited, and every unit adds mass. |
-| Base storage (per world) | materials and parts | No limit. Extractors fill it (up to 240 each). |
+| Base storage (per world) | materials and parts | No limit, but extractors stop filling it at 240 of each material. |
 | Robot depot (per world) | fuel, rations | Robots make them. Take only. |
 
 The **Storage** tab (I) shows every store, including bases and depots on other worlds. At a base,
@@ -117,16 +126,16 @@ Base mass 6 t. Fuel 0.05 t per unit, cargo 0.03 t per unit. Thrust ÷ mass = acc
 | Module | Levels |
 |---|---|
 | Engine | Chem (thrust 150, exhaust 330) → Chem II (260, 420) → **Fusion** (420, 1500) → **Lattice** (760, 5200) |
-| Fuel tank | 100 → 200 → 350 → 550 |
+| Fuel tank | 100 → 200 → 350 → 550 (Tank IV needs 2 fuel rods) |
 | Hull | 100 → 150 → 220 → 320 HP, and up to 45% less damage |
 | Cargo hold | 40 → 80 → 140 → 220 |
 | Pantry | 30 → 60 → 110 → 180 rations |
 | Recycler | eat 30% / 55% less in deep space |
 | Sky garden | grows 0.03 / 0.07 rations a day |
-| Radiation shield | Water jacket 30% → Laminate 55% → Magnetic 80% |
+| Radiation shield | Water jacket 30% → Laminate 55% (needs 2 fuel rods) → Magnetic 80% |
 | Deflector | vaporises rocks: 120 charge (+6/day) → 300 (+15/day); 15 charge per rock size |
 | Sensors | see rocks 600 → 1,800 → 5,000 away |
-| Gas scoop | skim a gas giant's helium layer (the haze from 1.35 to 1.8× its radius, no drag) for 1.5–3.5 helium-3 a day (×0.8–1.4, more lower down); the clouds below give ×1.4–2.2 but drag |
+| Gas scoop | skim a gas giant's helium layer (the haze from 1.35 to 1.8× its radius, no drag) for 2–3.5 helium-3 a day (×0.8–1.4, more lower down); the clouds below give ×1.4–2.2 but drag |
 
 The ship model grows with each module: tanks on the flanks, cargo pods, a habitat wheel,
 a garden dome, a radiation jacket, a deflector halo, a bigger nozzle, and armour plates
@@ -205,20 +214,30 @@ probes sent early are what make the slow route work.
 
 ## Getting home: the three routes
 
-`npm run check` verifies these numbers on every build. The planner's estimate: burn half
-your Δv now and keep half to brake, then fly a straight line.
+`npm run check` verifies these numbers on every build. The planner's estimate: launch from
+Harbor, burn out of Lastlight's well to the fastest cruise that still leaves fuel to brake into
+Sol's well and land on Earth, fly a straight line, and add the days the engine needs to speed
+up and brake.
 
 | Build | Route | Trip | Rations left | Dose | Result |
 |---|---|---|---|---|---|
-| Starter scout | Harbor → Earth | 1,549 days | runs out | 329% | **no** |
-| Chem II + Tank III | Harbor → Earth | 592 days | runs out | 126% | **no** |
-| Lattice sprinter (lattice, tank III, deep radar, deflector, water jacket, plated hull) | Harbor → Earth | 83 days | 21 | 12% | **yes** |
-| Fusion runner (fusion, tank IV, radar, pantry II, recycler, laminate, armoured hull) | Harbor → Earth | 251 days | 92 | 24% | **yes** |
-| Slow ark (chem II, tank IV, ark hold, closed loop, orchard deck, laminate, armoured hull) | direct | 1,055 days | 180 | 101% | **no** |
-| Slow ark | Harbor → Wanderer → Hollow → Ember → Earth, resting at depots | about 1,064 days of flying | 180 | ≤ 30% per leg | **yes** |
+| Starter scout | Harbor → Earth | 2,593 days | runs out | 551% | **no** |
+| Chem II + Tank III | Harbor → Earth | 653 days | runs out | 139% | **no** |
+| Chem II + Tank IV + Pantry + Water jacket (the old Mirr-only shortcut) | Harbor → Earth | 667 days | runs out | 99% | **no** |
+| Lattice sprinter (lattice, tank III, deep radar, deflector, water jacket, plated hull) | Harbor → Earth | 143 days | 16 | 21% | **yes** |
+| Fusion runner (fusion, tank IV, radar, pantry II, recycler, laminate, armoured hull) | Harbor → Earth | 304 days | 89 | 29% | **yes** |
+| Slow ark (chem II, tank IV, ark hold, closed loop, orchard deck, laminate, armoured hull) | direct | 1,322 days | 180 | 126% | **no** |
+| Slow ark | Harbor → Wanderer → Hollow → Ember → Earth, resting at depots | about 1,313 days of flying | 180 | ≤ 39% per leg | **yes** |
 
-The ark also needs its stops for fuel: with about 210 Δv it can speed up and brake only
+The ark also needs its stops for fuel: with about 210 Δv it can speed up, brake and land only
 once per tank.
+
+**No shortcut.** Tank IV and Laminate each need 2 fuel rods (uranium and an Enricher). The
+check also tries every build of engine, tank, pantry, recycler, garden, shield, deflector and
+sensors (20,736 of them), launched at 32 points of Harbor's orbit: none built without uranium,
+helium-3 or crystal reaches Earth directly. Without the rods, a Chem II ship with Tank IV, or
+with Tank III and Laminate launched while Harbor's orbit carries it toward Earth, would cross
+from Mirr's and Kael's common materials alone.
 
 ## Guidance
 
@@ -234,7 +253,6 @@ Tovan → make circuits → install an upgrade → read the planner for Earth �
 
 ## Ideas not built (yet)
 
-- Touch controls (the game is keyboard + mouse for now).
 - Planet rotation and day/night on the surface tied to the real star direction.
 - Hostile weather on the surface (heat on volcanic worlds, storms).
 - Robot probes that ferry materials between your bases.

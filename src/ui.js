@@ -538,7 +538,7 @@ export class UI {
     for (const o of sv.objects) {
       const d = o.u.angleTo(sv.pu) * sv.Rs;
       if (o.kind === 'deposit' && d > 45) continue;
-      if (o === sv.focus) continue;
+      if (o === sv.focus && o.kind !== 'deposit') continue;   // a deposit keeps its label: it shows what's left while you mine
       v.copy(o.u).multiplyScalar(sv.ground(o.u) + (o.kind === 'deposit' ? 2.6 : 4.5));
       sv.project(v, SP);
       if (SP.behind) continue;

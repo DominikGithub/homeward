@@ -64,7 +64,11 @@ class Game {
     renderer.toneMappingExposure = 1.0;
     this.flight = new FlightView();
     this.surface = new SurfaceView();
-    this.composer = new EffectComposer(renderer);
+    // the scene is drawn into this target; it needs a stencil buffer (surface.js masks the
+    // focus ring out where the astronaut is)
+    const pr = renderer.getPixelRatio();
+    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr,
+      { type: THREE.HalfFloatType, stencilBuffer: true }));
     this.renderPass = new RenderPass(this.flight.scene, this.flight.camera);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.8, 0.5, 0.22);
     this.composer.addPass(this.renderPass);
@@ -87,7 +91,6 @@ class Game {
     this.wireScreens();
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing()) this.save(); });
-    addEventListener('pointerdown', () => this.sfx.init(), { once: false });
     this.last = performance.now();
     requestAnimationFrame((t) => this.loop(t));
     window.game = this;
@@ -97,6 +100,8 @@ class Game {
   // ------------------------------------------------------------ state
   fresh() {
     this.t = 0;
+    this.worldSeed = 0;      // 0: the classic deposit layout; startNew() rolls a new one (see genDeposits)
+    this.iceDeps = {};
     this.ship = newShip();
     this.colony = new Colony();
     this.rocks = new Rocks();
@@ -142,7 +147,7 @@ class Game {
 
   // ------------------------------------------------------------ screens
   wireScreens() {
-    const on = (id, fn) => $(id).addEventListener('click', () => { this.sfx.init(); this.sfx.ui(); fn(); });
+    const on = (id, fn) => $(id).addEventListener('click', () => { this.sfx.ui(); fn(); });
     on('btnNew', () => this.showIntro());
     on('btnContinue', () => this.loadGame(SAVE));
     on('btnBegin', () => this.startNew());
@@ -158,10 +163,19 @@ class Game {
     on('btnLaunch', () => this.launch());
     on('btnStay', () => this.launchCard(false));
     on('btnNavGo', () => this.navIntro(false));
-    on('soundNote', () => { $('soundNote').hidden = true; });
+    on('soundNote', () => this.toggleSound());
+    this.soundLabel();
   }
 
-  hideScreens() { for (const id of ['scrTitle', 'scrIntro', 'scrPause', 'scrDead', 'scrWon', 'scrHelp', 'scrNav']) $(id).hidden = true; }
+  // the sound button is the only way sound comes on (and off again)
+  toggleSound() {
+    this.sfx.setOn(!this.sfx.on);
+    this.sfx.ui();
+    this.soundLabel();
+  }
+  soundLabel() { $('soundNote').textContent = this.sfx.on ? '♪ Sound on · click to mute' : '♪ Sound off · click to turn on'; }
+
+  hideScreens() { for (const id of ['scrTitle', 'scrIntro', 'scrPause', 'scrDead', 'scrWon', 'scrHelp', 'scrNav', 'soundNote']) $(id).hidden = true; }
 
   titleScreen() {
     this.state = 'title';
@@ -175,6 +189,7 @@ class Game {
     $('soundNote').hidden = false;
     this.fresh();
     this.surface.leave();
+    this.sfx.ambience('space');
     this.renderPass.scene = this.flight.scene; this.renderPass.camera = this.flight.camera;
     this.flight.zoom = this.flight.zoomT = 520;
     this.bloom.threshold = 0.22; this.bloom.strength = 0.8;
@@ -191,6 +206,7 @@ class Game {
   startNew() {
     this.hideScreens();
     this.fresh();
+    this.worldSeed = 1 + Math.floor(Math.random() * 2147483646);   // every new game: its own deposits
     try { localStorage.removeItem(CHECKPOINT); } catch { /* ignore */ }
     const mirr = BODY.mirr;
     this.land(mirr, true);
@@ -202,6 +218,7 @@ class Game {
     if (!this.playing() && !this.paused) return;
     this.paused = p;
     $('scrPause').hidden = !p;
+    $('soundNote').hidden = !p;
     $('btnTow').hidden = !(this.state === 'flight');
     if (!p) $('scrHelp').hidden = true;
   }
@@ -235,7 +252,7 @@ class Game {
   toJSON() {
     const sv = this.surface;
     return {
-      v: 1, t: this.t, ship: this.ship, landed: this.landed,
+      v: 1, t: this.t, worldSeed: this.worldSeed, ship: this.ship, landed: this.landed,
       player: this.state === 'surface' && sv.pu ? { u: sv.pu.toArray(), f: sv.pf.toArray() } : null,
       colony: this.colony.toJSON(), surfaces: this.surfaces, visited: [...this.visited], stats: this.stats,
       flags: this.flags, waypoint: this.waypointBody?.id || null, mined: [...this.rocks.mined], objIdx: this.objIdx,
@@ -253,6 +270,7 @@ class Game {
     if (!d) { this.ui.toast('No save found', '#ff4d61'); return; }
     this.hideScreens();
     this.fresh();
+    this.worldSeed = d.worldSeed || 0;      // saves from before random worlds keep the classic layout
     this.t = d.t;
     Object.assign(this.ship, d.ship);
     this.ship.modules = { ...this.ship.modules, ...d.ship.modules };
@@ -384,7 +402,7 @@ class Game {
   }
 
   iceLeft(b) {
-    const deps = this.iceDeps[b.id] || (this.iceDeps[b.id] = genDeposits(b).map((d, i) => [i, d.amount, d.type]).filter(d => d[2] === 'ice'));
+    const deps = this.iceDeps[b.id] || (this.iceDeps[b.id] = genDeposits(b, this.worldSeed).map((d, i) => [i, d.amount, d.type]).filter(d => d[2] === 'ice'));
     const mined = this.surfaces[b.id]?.mined || {};
     let n = 0;
     for (const [i, a] of deps) n += mined[i] ?? a;
@@ -1157,6 +1175,7 @@ class Game {
     if (s.rations <= 0 && this.env.deep) ui.alert('STARVING', 'red');
     else ui.alert('');
     this.sfx.engine(0); this.sfx.borrow(false);
+    this.sfx.ambience('surface');
   }
 
   updateTitle(dt) {
